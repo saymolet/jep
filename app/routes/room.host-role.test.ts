@@ -47,6 +47,7 @@ import { getMockGame, MOCK_GAME } from "~/models/mock.server";
 
 import { action as adminAction } from "./room.$roomId.admin";
 import { action as buzzersAction } from "./room.$roomId.buzzers";
+import { action as roundAction } from "./room.$roomId.round";
 import { action as checkAction } from "./room.$roomId.check";
 import { action as hostAction } from "./room.$roomId.host";
 import { action as nextAction } from "./room.$roomId.next-clue";
@@ -695,6 +696,32 @@ describe("opening and closing the buzzers (feature 27)", () => {
     } finally {
       vi.useRealTimers();
     }
+    expect(inserted()).toEqual([]);
+  });
+});
+
+describe("picking the round to play (feature 30)", () => {
+  const pick = (userId: string, round: string, extra = {}) =>
+    call(roundAction, "round", { userId, round, ...extra });
+
+  it("the host picks round 2 in the first round's preview", async () => {
+    mocks.session.userId = HOST;
+    mocks.getRoomEvents.mockResolvedValue(toEvents(HOSTED_LOBBY));
+    expect(await outcome(pick(HOST, "1", { host: "true" }))).toMatchObject({
+      status: 200,
+    });
+    expect(inserted()).toEqual([
+      [ActionType.JumpRound, { userId: HOST, round: 1, host: true }],
+    ]);
+  });
+
+  it("403 for a player in host mode; 409 once the round started", async () => {
+    mocks.session.userId = ANN;
+    mocks.getRoomEvents.mockResolvedValue(toEvents(HOSTED_LOBBY));
+    expect((await outcome(pick(ANN, "1"))).status).toBe(403);
+    mocks.session.userId = HOST;
+    mocks.getRoomEvents.mockResolvedValue(toEvents(HOSTED_BOARD));
+    expect((await outcome(pick(HOST, "1", { host: "true" }))).status).toBe(409);
     expect(inserted()).toEqual([]);
   });
 });

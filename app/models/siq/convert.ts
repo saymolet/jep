@@ -15,7 +15,8 @@ import { MAX_MEDIA_BLOCKS } from "~/utils/media";
  *   `hostAnswer` (feature 30). Multiple choice keeps the right option as
  *   `answer`.
  * - question types: secret kinds -> `secret` (topic/price from params),
- *   stake kinds -> `wagerable`, everything else -> a normal question
+ *   stake kinds -> `wagerable`, forAll -> `forAll` (a long-form question
+ *   everyone answers), everything else -> a normal question
  * - a final round -> one long-form (final) question: the first final theme.
  *
  * Media is resolved through an async callback (the importer uploads files);
@@ -61,7 +62,8 @@ const SECRET_TYPES = new Set([
 ]);
 const STAKE_TYPES = new Set(["auction", "stake", "stakeall"]);
 /** Types Jep! plays as normal questions. noRisk/sponsored (no penalty for a
- * wrong answer), forYourself and forAll have no equivalent in Jep!. */
+ * wrong answer) and forYourself have no equivalent in Jep!; forAll becomes
+ * a question for everyone (a multiple choice forAll stays normal). */
 const NORMAL_TYPES = new Set([
   "",
   "simple",
@@ -259,6 +261,10 @@ async function convertQuestion(
     }
   } else if (STAKE_TYPES.has(type)) {
     clue.wagerable = true;
+  } else if (type === "forall" && !clue.choices) {
+    // A question for everyone (feature 30): every player writes an answer.
+    clue.forAll = true;
+    clue.longForm = true;
   } else if (!NORMAL_TYPES.has(type)) {
     warnings.push(t("siq.warn.unknownType", { where, type: question.type }));
   }

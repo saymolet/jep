@@ -403,6 +403,24 @@ describe("importSiq edge cases", () => {
     ]);
   });
 
+  it("plays forAll as a question for everyone (feature 30)", async () => {
+    const xml = v5Xml(
+      `<question price="300" type="forAll"><params><param name="question" type="content"><item>Q</item></param></params><right><answer>A</answer></right></question>`,
+    );
+    const { game, summary } = await importSiq(
+      zipFiles({ "content.xml": xml }),
+      { store: fakeStore() },
+    );
+    expect(clue(game, 0, 0, 0)).toMatchObject({
+      forAll: true,
+      longForm: true,
+      value: 300,
+    });
+    expect(clue(game, 0, 0, 0).wagerable).toBeUndefined();
+    expect(GameSchema.safeParse(game).success).toBe(true);
+    expect(summary.warnings).toEqual([]);
+  });
+
   it("uses answer text when there are no right answers", async () => {
     const xml = v5Xml(
       `<question price="100"><params><param name="question" type="content"><item>Q</item></param><param name="answer" type="content"><item>Shown answer</item></param></params><right /></question>`,
