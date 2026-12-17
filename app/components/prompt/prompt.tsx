@@ -36,11 +36,12 @@ import { Buzzes } from "./buzz";
 import { BuzzButton, getBuzzButtonState, isBuzzBarShown } from "./buzz-button";
 import { ConnectedCheckForm as CheckForm } from "./check-form";
 import { ConnectedChoiceList, ConnectedChoicePicker } from "./choices";
-import { ClueImage, type MediaSize, PlayableMedia } from "./clue-media";
+import { MediaGrid, type MediaSize, PlayableMedia } from "./clue-media";
 import { Countdown } from "./countdown";
 import { Fade } from "./fade";
 import { Kbd } from "./kbd";
 import { Lockout } from "./lockout";
+import { MediaPoolProvider } from "./media-pool";
 import { ConnectedNextClueForm as NextClueForm } from "./next-clue-form";
 import { ConnectedPassCluePrompt } from "./pass-clue";
 import { ReadClueTimer } from "./read-clue-timer";
@@ -72,6 +73,19 @@ function bold(chunks: React.ReactNode) {
 
 function kbd(chunks: React.ReactNode) {
   return <Kbd>{chunks}</Kbd>;
+}
+
+/** ForAllTag marks a question for everyone (feature 30). */
+export function ForAllTag() {
+  const { t } = useTranslation();
+  return (
+    <span
+      className="rounded-md bg-yellow-300 px-1.5 py-0.5 text-[0.8em] font-bold text-blue-1000"
+      data-testid="for-all-tag"
+    >
+      👥 {t("play.forAll")}
+    </span>
+  );
 }
 
 /** CategoryFor renders "<category> for $<value>" (and the wager, if any).
@@ -135,6 +149,66 @@ export function hasAnswerMedia(clue: Clue): boolean {
   return (clue.answerMedia?.length ?? 0) > 0;
 }
 
+/** READING_STATES are the phases in which a question is being read (its
+ * media plays, nobody answers yet). */
+const READING_STATES: ReadonlySet<GameState> = new Set([
+  GameState.ReadClue,
+  GameState.ReadWagerableClue,
+  GameState.ReadLongFormClue,
+]);
+
+/** useImagesAfterClip hides the pictures that come after an audio or video
+ * clip in `media` until that clip is over, like SIGame's [sound, then
+ * picture] questions (feature 30). The clip may not play on this device
+ * (muted, no autoplay on phones, the sound is on the TV), so the pictures
+ * also show once the room's buzzers open (the opener waits for the clip),
+ * a re-read after a wrong answer starts, or the question leaves its reading
+ * phase. Pictures before the clip show right away. Returns the pictures to
+ * show, those still hidden, and the callback for a clip that ended here. */
+export function useImagesAfterClip(media: MediaBlock[]) {
+  const { type, buzzersOpen, buzzes, clue } = useEngineContext();
+  const [ended, setEnded] = React.useState<ReadonlySet<number>>(
+    () => new Set(),
+  );
+  const reRead =
+    type === GameState.ReadClue &&
+    !clue?.wagerable &&
+    Array.from(buzzes.values()).some((b) => b === CANT_BUZZ_FLAG);
+  const releasedNow = !READING_STATES.has(type) || buzzersOpen || reRead;
+  // Once shown, pictures stay (e.g. the TV's prompt across a re-read).
+  const [released, setReleased] = React.useState(releasedNow);
+  if (releasedNow && !released) setReleased(true);
+
+  const visible: MediaBlock[] = [];
+  const hidden: MediaBlock[] = [];
+  let clip = -1;
+  media.forEach((block, i) => {
+    if (block.type !== "image") {
+      clip = i;
+      return;
+    }
+    if (clip === -1 || released || releasedNow || ended.has(clip)) {
+      visible.push(block);
+    } else {
+      hidden.push(block);
+    }
+  });
+
+  const onClipEnded = React.useCallback((index: number) => {
+    setEnded((prev) => {
+      if (prev.has(index)) return prev;
+      const next = new Set(prev);
+      next.add(index);
+      return next;
+    });
+  }, []);
+
+  return { visible, hidden, onClipEnded };
+}
+
+/** ClueText is the question (or answer) with its media, in two zones of a
+ * column (feature 30): the text on top, never over the media, and the media
+ * below in the room left. Pictures are in a grid by their number. */
 export function ClueText({
   answer,
   canBuzz,
@@ -171,11 +245,14 @@ export function ClueText({
 }) {
   const { fontSize, ref } = useFitText<HTMLParagraphElement>({
     maxFontSize: 200,
+    // The answer appearing (or a hidden text block being shown) must fit
+    // again, or big text runs over the pictures below.
+    refitKey: `${clue}|${answer}|${showAnswer}|${media.length}|${variant}`,
   });
   const pointerType = React.useRef("");
   // The host's replays of the question's audio/video (feature 23).
   const { mediaReplayCount, clue: activeClue } = useEngineContext();
-  const images = media.filter((b) => b.type === "image");
+  const { visible: images, hidden, onClipEnded } = useImagesAfterClip(media);
   const hasMedia = media.length > 0;
   // Pictures and videos take all the room left (feature 28): the whole TV,
   // the player's screen on desktops. Multiple choice options need room on
@@ -196,7 +273,10 @@ export function ClueText({
   return (
     <div
       className={clsx(
-        "flex min-h-0 grow flex-col items-center justify-center gap-2 pb-2",
+        "flex grow flex-col items-center justify-center gap-2 pb-2",
+        // In the fill sizes the media shrinks to the room left. Fixed sizes
+        // keep their height (the prompt scrolls): nothing below is covered.
+        fill ? "min-h-0" : "shrink-0",
         // On phones (short landscape screens especially) the prompt scrolls
         // instead of squeezing the media under the controls below.
         variant === "tv" ? "w-full" : "w-screen buzzbar:shrink-0",
@@ -223,26 +303,34 @@ export function ClueText({
         }}
         className={clsx(
           "flex w-full flex-col items-center justify-center gap-2 p-4",
-          // In the fill sizes a video (outside this button) gets the room.
-          fill && images.length === 0 ? "shrink-0" : "min-h-0 grow",
-          { "min-h-24": hasMedia && !fill },
+          // The pictures' grid takes the room left in the fill sizes; a
+          // video (outside this button) gets it when there are none.
+          fill && images.length > 0 ? "min-h-0 grow" : "shrink-0",
         )}
         autoFocus={focusOnBuzz}
       >
+        {/* The text zone: it never shrinks under its content (fit-text
+            makes the font smaller instead), so the media below can't cover
+            the answer. */}
         <p
+          data-testid="clue-text"
           className={clsx(
-            "mx-auto w-full font-korinna leading-normal font-bold text-white uppercase transition-opacity duration-150 text-shadow-lg word-spacing-1",
+            "mx-auto w-full shrink-0 font-korinna leading-normal font-bold text-white uppercase transition-opacity duration-150 text-shadow-lg word-spacing-1",
             variant === "tv" ? "max-w-none" : "max-w-screen-lg",
             // Leave room for the media below the text.
             hasMedia
               ? fill
-                ? // A strip above the media, never over it.
-                  "max-h-[14dvh] shrink-0 buzzbar:max-h-[20dvh]"
+                ? showAnswer
+                  ? "max-h-[20dvh]"
+                  : "max-h-[14dvh] buzzbar:max-h-[20dvh]"
                 : "max-h-[20dvh]"
               : variant === "tv"
                 ? "max-h-[55dvh]"
                 : "max-h-96",
             hasMedia && !hasText && "hidden",
+            // A gap above the media: the tails of big letters (Д, Щ, Й…)
+            // reach below the line, so pad by a share of the font size.
+            hasMedia && "mb-2 pb-[0.35em]",
           )}
           ref={ref}
           style={{ fontSize, opacity: fontSize ? 1 : 0 }}
@@ -257,9 +345,15 @@ export function ClueText({
             {answer}
           </span>
         </p>
-        {images.map((block, i) => (
-          <ClueImage key={`${i}-${block.src}`} block={block} size={size} />
-        ))}
+        <MediaGrid blocks={images} size={size} />
+        {hidden.length > 0 ? (
+          // Pictures that wait for the clip to end: loaded, not shown.
+          <span hidden data-testid="clue-media-waiting">
+            {hidden.map((block, i) => (
+              <img key={`${i}-${block.src}`} src={block.src} alt="" />
+            ))}
+          </span>
+        ) : null}
       </button>
       {/* Audio/video controls live outside the buzz button: tapping them must
           not buzz in, and interactive content can't be nested in a button. */}
@@ -268,6 +362,7 @@ export function ClueText({
         autoPlay={autoPlayMedia}
         replayNonce={mediaReplayCount}
         size={size}
+        onEnded={onClipEnded}
       />
     </div>
   );
@@ -784,7 +879,18 @@ function ReadLongFormCluePrompt({ roomId, userId }: RoomProps) {
   return (
     <>
       <div className="flex justify-between p-4">
-        <CategoryFor category={category} value={clueValue} />
+        <CategoryFor
+          category={
+            clue.forAll ? (
+              <>
+                <ForAllTag /> {category}
+              </>
+            ) : (
+              category
+            )
+          }
+          value={clueValue}
+        />
       </div>
       <ClueText
         clue={clue.clue}
@@ -1122,8 +1228,16 @@ function RevealAnswerLongFormPrompt({ roomId, userId }: RoomProps) {
  * GameState.ReadAnswerToAll.
  */
 function RevealAnswerToAllPrompt({ roomId, userId }: RoomProps) {
-  const { activeClue, answeredBy, board, category, clue, getClueValue, host } =
-    useEngineContext();
+  const {
+    activeClue,
+    answerArrived,
+    answeredBy,
+    board,
+    category,
+    clue,
+    getClueValue,
+    host,
+  } = useEngineContext();
   const { t } = useTranslation();
   const clueMedia = useClueMedia();
   if (!clue) throw new Error("clue is undefined");
@@ -1160,9 +1274,14 @@ function RevealAnswerToAllPrompt({ roomId, userId }: RoomProps) {
         media={revealMedia(clue, true, clueMedia)}
         autoPlayMedia={hasAnswerMedia(clue)}
         showAnswer
-        // Host mode: the server's reveal may arrive a moment later.
+        // Host mode: the server's reveal may arrive a moment later. A
+        // media-only answer (feature 30) has no text once it's here.
         answer={
-          clue.answer || (host !== null ? t("host.player.revealing") : "")
+          answerArrived
+            ? clue.answer
+            : host !== null
+              ? t("host.player.revealing")
+              : ""
         }
       />
       <TimesUpNotice />
@@ -1187,7 +1306,9 @@ export const PROMPT_STATES: ReadonlySet<GameState> = new Set([
   GameState.RevealAnswerToAll,
 ]);
 
-/** PromptFrame is the full-screen frame the prompt slides into. */
+/** PromptFrame is the full-screen frame the prompt slides into. Its media
+ * pool keeps the question's audio/video playing from one phase's prompt to
+ * the next (feature 30). */
 export function PromptFrame({
   show,
   children,
@@ -1203,7 +1324,7 @@ export function PromptFrame({
           height: "100dvh",
         }}
       >
-        {children}
+        <MediaPoolProvider>{children}</MediaPoolProvider>
       </div>
     </Fade>
   );

@@ -12,11 +12,12 @@ import {
 } from "~/components/prompt/answer-timer";
 import { Buzzes } from "~/components/prompt/buzz";
 import { ConnectedChoiceList } from "~/components/prompt/choices";
-import { ClueImage, PlayableMedia } from "~/components/prompt/clue-media";
+import { MediaGrid, PlayableMedia } from "~/components/prompt/clue-media";
 import { ConnectedNextClueForm } from "~/components/prompt/next-clue-form";
 import { SecretClueBanner } from "~/components/prompt/pass-clue";
 import {
   CategoryFor,
+  ForAllTag,
   ClueText,
   PROMPT_STATES,
   PromptFrame,
@@ -45,8 +46,10 @@ const JUDGE_BUTTON =
   "inline-flex min-h-12 min-w-28 touch-manipulation items-center justify-center rounded-xl px-5 py-3 text-lg font-bold text-white shadow-md transition-colors focus:ring-2 focus:ring-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
 /** HostAnswer is the correct answer, always in view of the host: the text
- * and the answer's own pictures, sound or video. */
-function HostAnswer({ clue }: { clue: Clue }) {
+ * and the answer's own pictures, sound or video — what players see once it is
+ * revealed. A SIGame pack's short answer (`hostAnswer`, feature 30) is the
+ * host's hint above it: only the host gets it, players never see it. */
+export function HostAnswer({ clue }: { clue: Clue }) {
   const { t } = useTranslation();
   const media = clue.answerMedia ?? [];
   return (
@@ -55,18 +58,34 @@ function HostAnswer({ clue }: { clue: Clue }) {
       data-testid="host-answer"
       aria-label={t("host.answer")}
     >
+      {clue.hostAnswer ? (
+        <p
+          className="rounded-lg bg-yellow-300/15 px-3 py-1 text-lg font-bold break-words text-yellow-200"
+          data-testid="host-hint"
+          title={t("host.hintHelp")}
+        >
+          {t("host.hint", { answer: clue.hostAnswer })}
+        </p>
+      ) : null}
       <p className="text-xs font-semibold tracking-wide text-cyan-200 uppercase">
         {t("host.answer")}
       </p>
-      <p className="font-korinna text-2xl font-bold break-words text-cyan-300 uppercase text-shadow-md sm:text-3xl">
-        {clue.answer}
-      </p>
-      {media
-        .filter((b) => b.type === "image")
-        .map((block, i) => (
-          <ClueImage key={`${i}-${block.src}`} block={block} size="answer" />
-        ))}
-      <PlayableMedia blocks={media} autoPlay={false} size="answer" />
+      {clue.answer ? (
+        <p className="font-korinna text-2xl font-bold break-words text-cyan-300 uppercase text-shadow-md sm:text-3xl">
+          {clue.answer}
+        </p>
+      ) : null}
+      {/* Pictures side by side (feature 30). */}
+      <MediaGrid
+        blocks={media.filter((b) => b.type === "image")}
+        size="answer"
+      />
+      <PlayableMedia
+        blocks={media}
+        autoPlay={false}
+        size="answer"
+        poolKey="answer"
+      />
     </section>
   );
 }
@@ -441,11 +460,19 @@ function HostPromptContent({ roomId, userId }: RoomProps) {
   );
   const header = (
     <div className="flex justify-between gap-2 p-4">
-      {clue.longForm ? (
+      {clue.longForm && !clue.forAll ? (
         <p className="font-bold text-white">{topic}</p>
       ) : (
         <CategoryFor
-          category={topic}
+          category={
+            clue.forAll ? (
+              <>
+                <ForAllTag /> {topic}
+              </>
+            ) : (
+              topic
+            )
+          }
           value={clue.wagerable && value === 0 ? clue.value : value}
         />
       )}
@@ -497,7 +524,8 @@ function HostPromptContent({ roomId, userId }: RoomProps) {
         </div>
       </div>
       <ClueText
-        key={type}
+        // The same players across phases: the clip isn't cut off (feature
+        // 30).
         clue={clue.clue}
         answer=""
         canBuzz={false}

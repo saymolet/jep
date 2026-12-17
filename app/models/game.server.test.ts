@@ -44,6 +44,8 @@ function insertedRow(clue: Clue): DbClue {
     secret_topic: insert.secret_topic ?? null,
     secret_value: insert.secret_value ?? null,
     read_time_sec: insert.read_time_sec ?? null,
+    host_answer: insert.host_answer ?? null,
+    for_all: insert.for_all ?? null,
   };
 }
 

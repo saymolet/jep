@@ -102,6 +102,8 @@ export type Database = {
           long_form: boolean;
           media: Json | null;
           read_time_sec: number | null;
+          host_answer: string | null;
+          for_all: boolean | null;
           secret: boolean | null;
           secret_topic: string | null;
           secret_value: number | null;
@@ -119,6 +121,8 @@ export type Database = {
           long_form?: boolean;
           media?: Json | null;
           read_time_sec?: number | null;
+          host_answer?: string | null;
+          for_all?: boolean | null;
           secret?: boolean | null;
           secret_topic?: string | null;
           secret_value?: number | null;
@@ -136,6 +140,8 @@ export type Database = {
           long_form?: boolean;
           media?: Json | null;
           read_time_sec?: number | null;
+          host_answer?: string | null;
+          for_all?: boolean | null;
           secret?: boolean | null;
           secret_topic?: string | null;
           secret_value?: number | null;

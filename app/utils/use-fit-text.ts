@@ -5,6 +5,7 @@ export default function useFitText<T extends HTMLElement = HTMLElement>({
   maxFontSize = 200,
   breakWordsBelow,
   maxBrokenFontSize = breakWordsBelow,
+  refitKey,
 }: {
   minFontSize?: number;
   maxFontSize?: number;
@@ -13,6 +14,10 @@ export default function useFitText<T extends HTMLElement = HTMLElement>({
   breakWordsBelow?: number;
   /** Largest font size when words may break (default: breakWordsBelow). */
   maxBrokenFontSize?: number;
+  /** Fit again when this changes: the text or the box's own size rules
+   * changed (e.g. the answer appeared, or a hidden box was shown), which
+   * the parent's ResizeObserver doesn't see. */
+  refitKey?: string;
 } = {}) {
   const [fontSize, setFontSize] = useState<string | undefined>(undefined);
   const ref = useRef<T>(null);
@@ -74,7 +79,7 @@ export default function useFitText<T extends HTMLElement = HTMLElement>({
       observer.disconnect();
       observerRef.current = null;
     };
-  }, [fit]);
+  }, [fit, refitKey]);
 
   return { ref, fontSize };
 }

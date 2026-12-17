@@ -13,8 +13,8 @@ import { getGame } from "~/models/game.server";
 import { getRoomEvents } from "~/models/room-event.server";
 import { getRoomByName } from "~/models/room.server";
 import {
+  gameForViewer,
   shouldWithholdAnswers,
-  withholdAnswers,
 } from "~/models/withhold-answers";
 import { noteServerTime } from "~/utils/server-clock";
 
@@ -53,10 +53,16 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const roomEvents = await getRoomEvents(room.id, accessToken);
   // Host mode (feature 22): the TV shows the room to everyone, so it never
   // gets the answers of unresolved questions (they arrive with the reveal).
+  // It never gets the host's hints either (feature 30).
   const state = applyRoomEventsToState(stateFromGame(game), roomEvents);
-  const answersHidden = shouldWithholdAnswers(state, null, false);
+  const { game: viewed, answersHidden } = gameForViewer(
+    game,
+    state,
+    null,
+    false,
+  );
   return {
-    game: answersHidden ? withholdAnswers(game, state) : game,
+    game: viewed,
     answersHidden,
     roomEvents,
     roomId: room.id,

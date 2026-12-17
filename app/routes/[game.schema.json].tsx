@@ -86,6 +86,19 @@ const SCHEMA = {
                       },
                       answer: {
                         type: "string",
+                        description:
+                          "The answer players see. May be empty when answerMedia carries it.",
+                      },
+                      hostAnswer: {
+                        type: "string",
+                        minLength: 1,
+                        description:
+                          "A hint shown to the room's host only, never to players or the TV (a SIGame pack's short right answer when the answer players see is its \"complex answer\").",
+                      },
+                      forAll: {
+                        type: "boolean",
+                        description:
+                          "A question for everyone (SIGame forAll): every player writes an answer, no wagers. Requires longForm: true and no wagerable.",
                       },
                       value: {
                         type: "integer",

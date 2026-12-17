@@ -25,6 +25,7 @@ export function Buzzes({
     players,
     buzzWindowSec,
     type,
+    winningBuzzer,
   } = useEngineContext();
   const buzzWindowMs = getBuzzWindowMs({ buzzWindowSec });
 
@@ -52,16 +53,25 @@ export function Buzzes({
   // (feature 29).
   const deciding =
     type === GameState.ReadClue || type === GameState.ReadWagerableClue;
+  // The one who answers comes first: buzzes within QUANTIZATION_FACTOR_MS
+  // tie and the game breaks the tie, so the fastest time isn't always the
+  // winner (feature 30).
+  const ordered = winningBuzzer
+    ? [
+        ...sortedBuzzes.filter(([userId]) => userId === winningBuzzer),
+        ...sortedBuzzes.filter(([userId]) => userId !== winningBuzzer),
+      ]
+    : sortedBuzzes;
   const sortedPlayers = deciding
     ? []
-    : sortedBuzzes
+    : ordered
         .map(([userId]) => players.get(userId))
         .filter((p): p is Player => p !== undefined);
 
   return (
     <div className="relative">
       <div
-        className="m-2 flex h-8 w-full gap-4 overflow-x-auto [scrollbar-width:none]"
+        className="m-2 flex h-8 w-full [scrollbar-width:none] gap-4 overflow-x-auto"
         data-testid="buzz-order"
       >
         {sortedPlayers.map((player, i) => (

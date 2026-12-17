@@ -8,6 +8,7 @@ export const play = {
   "play.buzzHint": "Click or press <kbd>Enter</kbd> to buzz in",
   "play.secretHint": "Secret question",
   "play.winningBuzzer": "winning buzzer",
+  "play.forAll": "Question for everyone",
   "play.finalClue": "final clue",
   "play.doubleDown": "double down",
   "play.notEnoughToWager":

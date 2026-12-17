@@ -11,6 +11,7 @@ import { ConnectedChoiceList } from "~/components/prompt/choices";
 import { SecretClueBanner } from "~/components/prompt/pass-clue";
 import {
   CategoryFor,
+  ForAllTag,
   ClueText,
   hasAnswerMedia,
   PROMPT_STATES,
@@ -230,11 +231,19 @@ export function ViewerPromptContent({
         tv && "text-2xl lg:text-4xl",
       )}
     >
-      {clue.longForm ? (
+      {clue.longForm && !clue.forAll ? (
         <p className="font-bold text-white">{topic}</p>
       ) : (
         <CategoryFor
-          category={topic}
+          category={
+            clue.forAll ? (
+              <>
+                <ForAllTag /> {topic}
+              </>
+            ) : (
+              topic
+            )
+          }
           value={clue.wagerable && value === 0 ? clue.value : value}
         />
       )}
@@ -295,8 +304,9 @@ export function ViewerPromptContent({
     <>
       {header}
       <ClueText
-        // A new player per phase, so media starts (or not) per phase.
-        key={type}
+        // No key per phase: the same players stay mounted, so the
+        // question's clip plays on through the answer (feature 30). Media
+        // starts by itself only when it first appears.
         variant={variant}
         clue={clue.clue}
         answer={clue.answer}
@@ -346,11 +356,19 @@ export function ViewerClueTitle({ className }: { className?: string }) {
   const value = getClueValue(activeClue, winningBuzzer ?? boardControl ?? "");
   return (
     <div className={className} data-testid="tv-clue-title">
-      {clue.longForm ? (
+      {clue.longForm && !clue.forAll ? (
         <p className="font-bold text-white">{topic}</p>
       ) : (
         <CategoryFor
-          category={topic}
+          category={
+            clue.forAll ? (
+              <>
+                <ForAllTag /> {topic}
+              </>
+            ) : (
+              topic
+            )
+          }
           value={clue.wagerable && value === 0 ? clue.value : value}
         />
       )}

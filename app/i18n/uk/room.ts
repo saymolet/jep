@@ -203,6 +203,8 @@ export const room: Dictionary<typeof en> = {
   "room.admin.skipConfirm": "Пропустити це питання?",
   "room.admin.skipYes": "Так, пропустити",
   "room.admin.cancel": "Скасувати",
+  "room.error.roundBetweenRounds": "раунд можна змінити лише до його початку",
+  "room.pickRound": "Який раунд грати",
   "room.admin.openBuzzers": "Відкрити кнопки зараз",
   "room.admin.closeBuzzers": "Закрити кнопки зараз",
   "room.admin.kickConfirm": "Вигнати {name}?",

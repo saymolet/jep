@@ -73,10 +73,11 @@ describe("importSiq (v5 fixture)", async () => {
     });
   });
 
-  it("maps answer media and joins right answers", () => {
+  it("maps a media-only complex answer; the right answers are the host's hint", () => {
     expect(clue(game, 0, 0, 1)).toMatchObject({
       clue: "",
-      answer: "Cat / Kitten",
+      answer: "",
+      hostAnswer: "Cat / Kitten",
       value: 200,
       media: [{ type: "image", src: expect.stringMatching(/\.png$/) }],
       answerMedia: [{ type: "image", src: expect.stringMatching(/\.png$/) }],
@@ -201,7 +202,9 @@ describe("importSiq (v4 fixture)", async () => {
     });
     const cat = clue(game, 0, 0, 1);
     expect(cat.clue).toBe("");
-    expect(cat.answer).toBe("Cat / Kitten");
+    // The text after the marker is the complex answer players see.
+    expect(cat.answer).toBe("A cat in a box");
+    expect(cat.hostAnswer).toBe("Cat / Kitten");
     expect(cat.answerMedia).toEqual([
       { type: "image", src: expect.stringMatching(/\.png$/) },
     ]);
@@ -400,6 +403,24 @@ describe("importSiq edge cases", () => {
     ]);
   });
 
+  it("plays forAll as a question for everyone (feature 30)", async () => {
+    const xml = v5Xml(
+      `<question price="300" type="forAll"><params><param name="question" type="content"><item>Q</item></param></params><right><answer>A</answer></right></question>`,
+    );
+    const { game, summary } = await importSiq(
+      zipFiles({ "content.xml": xml }),
+      { store: fakeStore() },
+    );
+    expect(clue(game, 0, 0, 0)).toMatchObject({
+      forAll: true,
+      longForm: true,
+      value: 300,
+    });
+    expect(clue(game, 0, 0, 0).wagerable).toBeUndefined();
+    expect(GameSchema.safeParse(game).success).toBe(true);
+    expect(summary.warnings).toEqual([]);
+  });
+
   it("uses answer text when there are no right answers", async () => {
     const xml = v5Xml(
       `<question price="100"><params><param name="question" type="content"><item>Q</item></param><param name="answer" type="content"><item>Shown answer</item></param></params><right /></question>`,
@@ -408,6 +429,109 @@ describe("importSiq edge cases", () => {
       store: fakeStore(),
     });
     expect(clue(game, 0, 0, 0).answer).toBe("Shown answer");
+  });
+
+  describe("complex answers (feature 30)", () => {
+    const question = (answerItems: string, right = "<answer>лох</answer>") =>
+      v5Xml(
+        `<question price="100"><params><param name="question" type="content"><item>Q</item></param><param name="answer" type="content">${answerItems}</param></params><right>${right}</right></question>`,
+      );
+    const importXml = async (xml: string) => {
+      const { game, summary } = await importSiq(
+        zipFiles({ "content.xml": xml }),
+        { store: fakeStore() },
+      );
+      expect(GameSchema.safeParse(game).success).toBe(true);
+      return { clue: clue(game, 0, 0, 0), warnings: summary.warnings };
+    };
+
+    it("shows players the complex answer's text; the right answer is the host's hint", async () => {
+      const result = await importXml(question("<item>Красавчик</item>"));
+      expect(result.clue).toEqual({
+        clue: "Q",
+        answer: "Красавчик",
+        hostAnswer: "лох",
+        value: 100,
+      });
+      expect(result.warnings).toEqual([]);
+    });
+
+    it("keeps the text and the media of a complex answer", async () => {
+      const result = await importXml(
+        question(
+          '<item>Красавчик</item><item type="image">https://example.com/a.png</item>',
+        ),
+      );
+      expect(result.clue).toEqual({
+        clue: "Q",
+        answer: "Красавчик",
+        hostAnswer: "лох",
+        value: 100,
+        answerMedia: [{ type: "image", src: "https://example.com/a.png" }],
+      });
+    });
+
+    it("a media-only complex answer has no answer text", async () => {
+      const result = await importXml(
+        question('<item type="video">https://example.com/a.mp4</item>'),
+      );
+      expect(result.clue).toEqual({
+        clue: "Q",
+        answer: "",
+        hostAnswer: "лох",
+        value: 100,
+        answerMedia: [{ type: "video", src: "https://example.com/a.mp4" }],
+      });
+      expect(result.warnings).toEqual([]);
+    });
+
+    it("needs no hint when it says the same as the right answer", async () => {
+      const result = await importXml(question("<item>ЛОХ</item>"));
+      expect(result.clue).toEqual({ clue: "Q", answer: "ЛОХ", value: 100 });
+    });
+
+    it("a media-only answer without right answers is not missing", async () => {
+      const result = await importXml(
+        question('<item type="image">https://example.com/a.png</item>', ""),
+      );
+      expect(result.clue).toEqual({
+        clue: "Q",
+        answer: "",
+        value: 100,
+        answerMedia: [{ type: "image", src: "https://example.com/a.png" }],
+      });
+      expect(result.warnings).toEqual([]);
+    });
+
+    it("without a complex answer the right answer is the answer", async () => {
+      const result = await importXml(question(""));
+      expect(result.clue).toEqual({ clue: "Q", answer: "лох", value: 100 });
+    });
+
+    it("applies to the final question too", async () => {
+      const xml = `<package name="P" version="5"><rounds><round name="F" type="final"><themes><theme name="A"><questions><question price="0"><params><param name="question" type="content"><item>Q</item></param><param name="answer" type="content"><item>Красавчик</item></param></params><right><answer>лох</answer></right></question></questions></theme></themes></round></rounds></package>`;
+      const result = await importXml(xml);
+      expect(result.clue).toMatchObject({
+        answer: "Красавчик",
+        hostAnswer: "лох",
+        longForm: true,
+        wagerable: true,
+      });
+    });
+
+    it("multiple choice keeps the right option as the answer", async () => {
+      const xml = v5Xml(
+        `<question price="100"><params><param name="question" type="content"><item>Q</item></param><param name="answer" type="content"><item>Because B</item><item type="image">https://example.com/a.png</item></param><param name="answerType">select</param><param name="answerOptions" type="group"><param name="A" type="content"><item>One</item></param><param name="B" type="content"><item>Two</item></param></param></params><right><answer>B</answer></right></question>`,
+      );
+      const result = await importXml(xml);
+      expect(result.clue).toEqual({
+        clue: "Q",
+        answer: "Two",
+        value: 100,
+        choices: ["One", "Two"],
+        answerMedia: [{ type: "image", src: "https://example.com/a.png" }],
+      });
+    });
   });
 
   it("does not import invalid options", async () => {

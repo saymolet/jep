@@ -24,6 +24,9 @@ export const FALLBACK_GRACE_MS = 4000;
  * still count), or this long after the buzz window ran out. */
 const CLOSE_AFTER_BUZZ_MS = AFTER_FIRST_BUZZ_MS + 300;
 const CLOSE_AFTER_WINDOW_MS = 500;
+/** A cat in the bag's answer time starts after this long when its clip's
+ * length can't be read. */
+const PENDING_CLIP_FALLBACK_MS = 10_000;
 
 /** useMediaDurationMs is the length of an audio/video clip, read from its
  * metadata: undefined without a clip (or for YouTube), null while loading
@@ -79,6 +82,7 @@ export function useBuzzerOpener({
 }) {
   const {
     activeClue,
+    answerClockPending,
     buzzes,
     buzzersOpen,
     buzzWindowSec,
@@ -93,14 +97,23 @@ export function useBuzzerOpener({
   useSoloAction(fetcher, soloDispatch);
   const submit = fetcher.submit;
 
+  // A cat in the bag handed over with a clip: the receiver's answer time
+  // starts when the clip is over (feature 30). The same "open" event says so.
+  const pendingClip =
+    type === GameState.RevealAnswerToBuzzer && answerClockPending;
   const reading =
-    enabled && type === GameState.ReadClue && !!clue && !!activeClue;
+    enabled &&
+    (type === GameState.ReadClue || pendingClip) &&
+    !!clue &&
+    !!activeClue;
   const cantCount = Array.from(buzzes.values()).filter(
     (b) => b === CANT_BUZZ_FLAG,
   ).length;
-  const isReRead = reading && !clue.wagerable && cantCount > 0;
+  const isReRead = reading && !pendingClip && !clue.wagerable && cantCount > 0;
   // One reading per question, and again after each wrong answer.
-  const key = reading ? `${round},${activeClue.join(",")}:${cantCount}` : null;
+  const key = reading
+    ? `${type},${round},${activeClue.join(",")}:${cantCount}`
+    : null;
 
   const media = clue
     ? getClueMedia(clue).find((b) => b.type !== "image")
@@ -122,9 +135,11 @@ export function useBuzzerOpener({
     timing.current = {
       key,
       startedAt: Date.now(),
-      randomMs:
-        RANDOM_DELAY_MIN_MS +
-        Math.random() * (RANDOM_DELAY_MAX_MS - RANDOM_DELAY_MIN_MS),
+      // No surprise needed for the cat in the bag's answer time.
+      randomMs: pendingClip
+        ? 0
+        : RANDOM_DELAY_MIN_MS +
+          Math.random() * (RANDOM_DELAY_MAX_MS - RANDOM_DELAY_MIN_MS),
       replayAt: null,
       replayCount: mediaReplayCount,
       openedAt: null,
@@ -172,9 +187,18 @@ export function useBuzzerOpener({
   React.useEffect(() => {
     const current = timing.current;
     if (key === null || buzzersOpen || !clue || !current) return;
-    const readMs = getRoomReadMs(clue, readTimeSec, { reRead: isReRead });
+    const readMs = pendingClip
+      ? 0
+      : getRoomReadMs(clue, readTimeSec, { reRead: isReRead });
     const clipStart = replayAt ?? current.startedAt;
-    const mediaEnd = typeof mediaMs === "number" ? clipStart + mediaMs : 0;
+    const mediaEnd =
+      typeof mediaMs === "number"
+        ? clipStart + mediaMs
+        : // The clip's length is still loading (or can't be read): the
+          // reading time covers a question; give a cat's clip 10 s.
+          pendingClip && mediaMs === null
+          ? current.startedAt + PENDING_CLIP_FALLBACK_MS
+          : 0;
     const at =
       Math.max(current.startedAt + readMs, mediaEnd) +
       current.randomMs +
@@ -186,6 +210,7 @@ export function useBuzzerOpener({
     return () => clearTimeout(timeout);
   }, [
     key,
+    pendingClip,
     buzzersOpen,
     clue,
     readTimeSec,

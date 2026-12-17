@@ -15,6 +15,7 @@ import { getValidAuthSession } from "~/models/auth";
 import { getGame } from "~/models/game.server";
 import { getUserByEmail } from "~/models/user";
 import { parseUserSettings } from "~/models/user-settings";
+import { withoutHostAnswers } from "~/models/withhold-answers";
 import { getOrCreateUserSession } from "~/session.server";
 import { getRandomEmoji } from "~/utils";
 import {
@@ -44,10 +45,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   }
 
   const authSession = await getValidAuthSession(request);
-  const game = await getGame(gameId, authSession?.userId);
-  if (!game) {
+  const fullGame = await getGame(gameId, authSession?.userId);
+  if (!fullGame) {
     throw new Response(t("room.error.gameNotFound"), { status: 404 });
   }
+  // Solo play has no host: the host's hints (feature 30) stay out of it.
+  const game = withoutHostAnswers(fullGame);
 
   const user = authSession
     ? await getUserByEmail(authSession.email, authSession.accessToken)

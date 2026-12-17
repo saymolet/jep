@@ -21,6 +21,7 @@ export const GameEngineContext = React.createContext<
   category: undefined,
   checkCorrection: null,
   clue: undefined,
+  answerArrived: false,
   connectionState: ConnectionState.DISCONNECTED,
   getCheckCorrection: () => undefined,
   getClueValue: () => 0,
@@ -63,6 +64,7 @@ export const GameEngineContext = React.createContext<
   host: null,
   mediaReplayCount: 0,
   buzzersOpen: false,
+  answerClockPending: false,
   soundboardEnabled: true,
   canSkipOpenClue: false,
 });

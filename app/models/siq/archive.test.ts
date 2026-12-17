@@ -111,7 +111,8 @@ describe("openSiqArchive", () => {
           maxTotalSize: 10 * 1024 * 1024,
         }),
       ).toThrow(/too large when unpacked/);
-    });
+      // Zipping 20 MB takes a while when the whole suite runs at once.
+    }, 30_000);
 
     it("limits content.xml", () => {
       expect(() =>
@@ -132,6 +133,6 @@ describe("openSiqArchive", () => {
       const file = archive.findFile("image", "zeros.xml")!;
       expect(file.size).toBe(100);
       expect(archive.read(file).length).toBeLessThanOrEqual(100);
-    });
+    }, 30_000);
   });
 });

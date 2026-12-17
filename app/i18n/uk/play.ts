@@ -10,6 +10,7 @@ export const play: Dictionary<typeof en> = {
   "play.buzzHint": "Клацни або натисни <kbd>Enter</kbd>, щоб відповідати",
   "play.secretHint": "Кіт у мішку",
   "play.winningBuzzer": "найшвидшого гравця",
+  "play.forAll": "Питання для всіх",
   "play.finalClue": "фінальне питання",
   "play.doubleDown": "подвійна ставка",
   "play.notEnoughToWager":
