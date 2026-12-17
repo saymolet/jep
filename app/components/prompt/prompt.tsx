@@ -75,6 +75,19 @@ function kbd(chunks: React.ReactNode) {
   return <Kbd>{chunks}</Kbd>;
 }
 
+/** ForAllTag marks a question for everyone (feature 30). */
+export function ForAllTag() {
+  const { t } = useTranslation();
+  return (
+    <span
+      className="rounded-md bg-yellow-300 px-1.5 py-0.5 text-[0.8em] font-bold text-blue-1000"
+      data-testid="for-all-tag"
+    >
+      👥 {t("play.forAll")}
+    </span>
+  );
+}
+
 /** CategoryFor renders "<category> for $<value>" (and the wager, if any).
  * Game content (the category) is passed as a node, never interpolated into
  * the message. */
@@ -860,7 +873,18 @@ function ReadLongFormCluePrompt({ roomId, userId }: RoomProps) {
   return (
     <>
       <div className="flex justify-between p-4">
-        <CategoryFor category={category} value={clueValue} />
+        <CategoryFor
+          category={
+            clue.forAll ? (
+              <>
+                <ForAllTag /> {category}
+              </>
+            ) : (
+              category
+            )
+          }
+          value={clueValue}
+        />
       </div>
       <ClueText
         clue={clue.clue}

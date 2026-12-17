@@ -17,6 +17,7 @@ import { ConnectedNextClueForm } from "~/components/prompt/next-clue-form";
 import { SecretClueBanner } from "~/components/prompt/pass-clue";
 import {
   CategoryFor,
+  ForAllTag,
   ClueText,
   PROMPT_STATES,
   PromptFrame,
@@ -459,11 +460,19 @@ function HostPromptContent({ roomId, userId }: RoomProps) {
   );
   const header = (
     <div className="flex justify-between gap-2 p-4">
-      {clue.longForm ? (
+      {clue.longForm && !clue.forAll ? (
         <p className="font-bold text-white">{topic}</p>
       ) : (
         <CategoryFor
-          category={topic}
+          category={
+            clue.forAll ? (
+              <>
+                <ForAllTag /> {topic}
+              </>
+            ) : (
+              topic
+            )
+          }
           value={clue.wagerable && value === 0 ? clue.value : value}
         />
       )}
