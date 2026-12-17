@@ -71,7 +71,7 @@ export function Buzzes({
   return (
     <div className="relative">
       <div
-        className="m-2 flex h-8 w-full gap-4 overflow-x-auto [scrollbar-width:none]"
+        className="m-2 flex h-8 w-full [scrollbar-width:none] gap-4 overflow-x-auto"
         data-testid="buzz-order"
       >
         {sortedPlayers.map((player, i) => (

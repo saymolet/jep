@@ -8,9 +8,13 @@ import { MOCK_GAME } from "~/models/mock.server";
 import choiceData from "~/static/mock-choice.jep.json";
 
 import {
+  canSeeHostAnswers,
+  gameForViewer,
   getAnswerToReveal,
+  revealPayload,
   shouldWithholdAnswers,
   withholdAnswers,
+  withoutHostAnswers,
 } from "./withhold-answers";
 
 const CHOICE_GAME = {
@@ -199,5 +203,142 @@ describe("getAnswerToReveal", () => {
       buzz(P2.userId, 9999),
     ]);
     expect(getAnswerToReveal(state)?.answer).toBe("b");
+  });
+});
+
+/** HINT_GAME: every question has a host hint (feature 30); the first one's
+ * complex answer is only a video. */
+const HINT_GAME = {
+  ...MOCK_GAME,
+  boards: MOCK_GAME.boards.map((b, round) => ({
+    ...b,
+    categories: b.categories.map((c, j) => ({
+      ...c,
+      clues: c.clues.map((clue, i) =>
+        round === 0 && i === 0 && j === 0
+          ? {
+              ...clue,
+              answer: "",
+              hostAnswer: "hint-b",
+              answerMedia: [{ type: "video" as const, src: "https://x/a.mp4" }],
+            }
+          : { ...clue, hostAnswer: `hint-${clue.answer}` },
+      ),
+    })),
+  })),
+};
+
+describe("host hints (feature 30)", () => {
+  const RIGHT = {
+    type: ActionType.Check,
+    payload: { userId: P1.userId, i: 0, j: 0, correct: true, host: true },
+  };
+  const RESOLVED = [
+    ...HOSTED,
+    choose(0, 0),
+    buzz(P1.userId, 100),
+    buzz(P2.userId, 9999),
+    RIGHT,
+  ];
+
+  it("only the host and the admin may see them, with or without a host", () => {
+    const hosted = run(HOSTED, HINT_GAME);
+    expect(canSeeHostAnswers(hosted, HOST.userId, false)).toBe(true);
+    expect(canSeeHostAnswers(hosted, P1.userId, true)).toBe(true);
+    expect(canSeeHostAnswers(hosted, P1.userId, false)).toBe(false);
+    expect(canSeeHostAnswers(hosted, null, false)).toBe(false);
+    const selfMarking = run(
+      HOSTED.filter((a) => a.type !== ActionType.ClaimHost),
+      HINT_GAME,
+    );
+    expect(canSeeHostAnswers(selfMarking, P1.userId, false)).toBe(false);
+    expect(canSeeHostAnswers(selfMarking, null, false)).toBe(false);
+  });
+
+  it("withoutHostAnswers drops every hint and keeps the rest", () => {
+    const game = withoutHostAnswers(HINT_GAME);
+    expect(JSON.stringify(game)).not.toContain("hint-");
+    expect(JSON.stringify(game)).not.toContain("hostAnswer");
+    const first = game.boards[0].categories[0].clues[0];
+    expect(first.answerMedia).toHaveLength(1);
+    expect(game.boards[0].categories[1].clues[0].answer).toBe("d");
+    // The original game is not modified.
+    expect(HINT_GAME.boards[0].categories[1].clues[0].hostAnswer).toBe(
+      "hint-d",
+    );
+  });
+
+  it("withholdAnswers drops the hints of unresolved questions", () => {
+    const hidden = withholdAnswers(HINT_GAME, run(HOSTED, HINT_GAME));
+    expect(JSON.stringify(hidden)).not.toContain("hint-");
+  });
+
+  it("players and the TV never get them, even for resolved questions", () => {
+    const state = run(RESOLVED, HINT_GAME);
+    for (const viewer of [P1.userId, "visitor", null]) {
+      const view = gameForViewer(HINT_GAME, state, viewer, false);
+      expect(view.answersHidden).toBe(true);
+      expect(view.hostAnswersShown).toBe(false);
+      expect(JSON.stringify(view.game)).not.toContain("hint-");
+      // The resolved media-only answer is still there.
+      expect(view.game.boards[0].categories[0].clues[0].answerMedia).toEqual([
+        { type: "video", src: "https://x/a.mp4" },
+      ]);
+    }
+  });
+
+  it("nobody but the admin gets them in a room without a host", () => {
+    const state = run(
+      HOSTED.filter((a) => a.type !== ActionType.ClaimHost),
+      HINT_GAME,
+    );
+    const player = gameForViewer(HINT_GAME, state, P1.userId, false);
+    expect(player.answersHidden).toBe(false);
+    expect(player.hostAnswersShown).toBe(false);
+    expect(JSON.stringify(player.game)).not.toContain("hint-");
+    // Answers are not withheld without a host.
+    expect(player.game.boards[0].categories[1].clues[0].answer).toBe("d");
+    const admin = gameForViewer(HINT_GAME, state, P1.userId, true);
+    expect(admin.game).toBe(HINT_GAME);
+  });
+
+  it("the host and the admin get the whole game", () => {
+    const state = run(HOSTED, HINT_GAME);
+    for (const [viewer, isAdmin] of [
+      [HOST.userId, false],
+      [P1.userId, true],
+    ] as const) {
+      const view = gameForViewer(HINT_GAME, state, viewer, isAdmin);
+      expect(view).toEqual({
+        game: HINT_GAME,
+        answersHidden: false,
+        hostAnswersShown: true,
+      });
+    }
+  });
+
+  it("the reveal carries a media-only answer and never the hint", () => {
+    const state = run(RESOLVED, HINT_GAME);
+    const reveal = getAnswerToReveal(state);
+    expect(reveal).toEqual({
+      round: 0,
+      i: 0,
+      j: 0,
+      answer: "",
+      answerMedia: [{ type: "video", src: "https://x/a.mp4" }],
+    });
+    expect(JSON.stringify(revealPayload(reveal!))).not.toContain("hint-");
+
+    // Players' engine takes the reveal of an empty answer with media.
+    const revealed = gameEngine(state, {
+      type: ActionType.RevealAnswer,
+      payload: revealPayload(reveal!),
+      ts: 100,
+    });
+    expect(revealed.revealed.get("0,0,0")).toEqual({
+      answer: "",
+      answerMedia: [{ type: "video", src: "https://x/a.mp4" }],
+    });
+    expect(getAnswerToReveal(revealed)).toBeNull();
   });
 });

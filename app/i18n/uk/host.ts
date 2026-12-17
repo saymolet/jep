@@ -12,6 +12,8 @@ export const host: Dictionary<typeof en> = {
   "host.stop": "Більше не вести",
   "host.stopHelp": "Гравці знову самі позначатимуть свої відповіді.",
   "host.answer": "Відповідь",
+  "host.hint": "Підказка ведучому: {answer}",
+  "host.hintHelp": "Це бачите лише ви; гравці бачать відповідь нижче.",
   "host.answerHidden": "Відповідь з’явиться, коли питання завершиться.",
   "host.isAnswering": "Відповідає {name}",
   "host.secretAnswering": "Кіт у мішку: відповідає {name}",

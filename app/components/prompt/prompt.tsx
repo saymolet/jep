@@ -1122,8 +1122,16 @@ function RevealAnswerLongFormPrompt({ roomId, userId }: RoomProps) {
  * GameState.ReadAnswerToAll.
  */
 function RevealAnswerToAllPrompt({ roomId, userId }: RoomProps) {
-  const { activeClue, answeredBy, board, category, clue, getClueValue, host } =
-    useEngineContext();
+  const {
+    activeClue,
+    answerArrived,
+    answeredBy,
+    board,
+    category,
+    clue,
+    getClueValue,
+    host,
+  } = useEngineContext();
   const { t } = useTranslation();
   const clueMedia = useClueMedia();
   if (!clue) throw new Error("clue is undefined");
@@ -1160,9 +1168,14 @@ function RevealAnswerToAllPrompt({ roomId, userId }: RoomProps) {
         media={revealMedia(clue, true, clueMedia)}
         autoPlayMedia={hasAnswerMedia(clue)}
         showAnswer
-        // Host mode: the server's reveal may arrive a moment later.
+        // Host mode: the server's reveal may arrive a moment later. A
+        // media-only answer (feature 30) has no text once it's here.
         answer={
-          clue.answer || (host !== null ? t("host.player.revealing") : "")
+          answerArrived
+            ? clue.answer
+            : host !== null
+              ? t("host.player.revealing")
+              : ""
         }
       />
       <TimesUpNotice />

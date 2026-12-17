@@ -11,8 +11,10 @@ const cache = new WeakMap<
 
 /** withRevealedAnswers fills in the answers the server revealed (host mode,
  * feature 22) on a board whose answers were withheld from this visitor (an
- * empty `answer`; every real answer is non-empty). The result is cached per
- * board and revealed map, so components get stable objects between renders. */
+ * empty `answer` and no `answerMedia`; every real answer has text or media —
+ * a SIGame "complex answer" may be only media, feature 30). The result is
+ * cached per board and revealed map, so components get stable objects
+ * between renders. */
 export function withRevealedAnswers(
   board: Board | undefined,
   round: number,
@@ -28,7 +30,7 @@ export function withRevealedAnswers(
     let categoryChanged = false;
     const clues = category.clues.map((clue, i) => {
       const reveal = revealed.get(`${round},${i},${j}`);
-      if (!reveal || clue.answer) return clue;
+      if (!reveal || clue.answer || clue.answerMedia?.length) return clue;
       changed = categoryChanged = true;
       return {
         ...clue,
