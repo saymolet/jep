@@ -17,6 +17,7 @@ import { getGame } from "~/models/game.server";
 import { getRoomEvents } from "~/models/room-event.server";
 import { getRoom } from "~/models/room.server";
 import { getSolve, markSolved } from "~/models/solves.server";
+import { withoutHostAnswers } from "~/models/withhold-answers";
 
 import type { Route } from "./+types/route";
 import ScoreChart from "./chart";
@@ -91,7 +92,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     battingAverages,
     coryats,
     combinedCoryat,
-    game,
+    // The host's hints (feature 30) never reach players' pages.
+    game: withoutHostAnswers(game),
     roomEvents,
     roomId,
     BASE_URL: ENV.BASE_URL,

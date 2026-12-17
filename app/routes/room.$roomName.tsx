@@ -19,10 +19,11 @@ import { getRoomByName } from "~/models/room.server";
 import { getUserByEmail } from "~/models/user";
 import { parseUserSettings } from "~/models/user-settings";
 import {
+  canSeeHostAnswers,
+  gameForViewer,
   getAnswerToReveal,
   revealPayload,
   shouldWithholdAnswers,
-  withholdAnswers,
 } from "~/models/withhold-answers";
 import { getOrCreateUserSession, getUserSession } from "~/session.server";
 import { getRandomEmoji } from "~/utils";
@@ -92,14 +93,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   }
 
   /** The game as this visitor may see it: in host mode only the host and
-   * the admin get the answers of unresolved questions. */
-  const gameFor = (userId: string) => {
-    const answersHidden = shouldWithholdAnswers(state, userId, isAdmin);
-    return {
-      game: answersHidden ? withholdAnswers(game, state) : game,
-      answersHidden,
-    };
-  };
+   * the admin get the answers of unresolved questions, and only they ever
+   * get the host's hints (feature 30). */
+  const gameFor = (userId: string) =>
+    gameForViewer(game, state, userId, isAdmin);
 
   if (user) {
     const userId = user.id;
@@ -200,29 +197,39 @@ export default function PlayGame({ loaderData }: Route.ComponentProps) {
     presence,
     {
       answersHidden: loaderData.answersHidden,
+      hostAnswersShown: loaderData.hostAnswersShown,
       presenceIdentity: identity,
     },
   );
 
-  // Host mode (feature 22): when the host seat changes, the answers this
-  // page may have change too — fetch the game again (once per seat change).
+  // Host mode (feature 22): when the host seat changes, the answers (and
+  // the host's hints, feature 30) this page may have change too — fetch the
+  // game again (once per seat change).
   const hideAnswers = shouldWithholdAnswers(
     engine,
     loaderData.userId,
     loaderData.isAdmin,
   );
+  const showHostAnswers = canSeeHostAnswers(
+    engine,
+    loaderData.userId,
+    loaderData.isAdmin,
+  );
+  const gameIsCurrent =
+    hideAnswers === loaderData.answersHidden &&
+    showHostAnswers === loaderData.hostAnswersShown;
   const revalidator = useRevalidator();
   const revalidatedFor = React.useRef<string | null>(null);
   const hostKey = engine.host?.userId ?? "";
   React.useEffect(() => {
-    if (hideAnswers === loaderData.answersHidden) {
+    if (gameIsCurrent) {
       revalidatedFor.current = null;
       return;
     }
     if (revalidatedFor.current === hostKey) return;
     revalidatedFor.current = hostKey;
     void revalidator.revalidate();
-  }, [hideAnswers, loaderData.answersHidden, hostKey, revalidator]);
+  }, [gameIsCurrent, hostKey, revalidator]);
 
   // The server's time when the loader ran: a sample for the server clock
   // estimate (answer timer), e.g. for a reload in the middle of a turn.

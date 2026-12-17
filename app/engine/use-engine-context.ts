@@ -21,6 +21,7 @@ export const GameEngineContext = React.createContext<
   category: undefined,
   checkCorrection: null,
   clue: undefined,
+  answerArrived: false,
   connectionState: ConnectionState.DISCONNECTED,
   getCheckCorrection: () => undefined,
   getClueValue: () => 0,

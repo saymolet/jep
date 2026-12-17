@@ -7,8 +7,13 @@ import { MAX_MEDIA_BLOCKS } from "~/utils/media";
  * - package name/authors/comments -> title/author/note
  * - rounds -> boards (at most 12 themes per board; more are split into
  *   several boards), themes -> categories, questions -> clues (value = price)
- * - question text -> `clue`, pictures/sound/video -> `media`, content of the
- *   answer part -> `answerMedia`, right answers -> `answer` (" / " joined)
+ * - question text -> `clue`, pictures/sound/video -> `media`
+ * - answers: without a "complex answer" (content in the answer part) the
+ *   right answers -> `answer` (" / " joined). With one, players see only it:
+ *   its text -> `answer` ("" when it is only media), its media ->
+ *   `answerMedia`, and the right answers become the host's hint
+ *   `hostAnswer` (feature 30). Multiple choice keeps the right option as
+ *   `answer`.
  * - question types: secret kinds -> `secret` (topic/price from params),
  *   stake kinds -> `wagerable`, everything else -> a normal question
  * - a final round -> one long-form (final) question: the first final theme.
@@ -190,9 +195,22 @@ async function convertQuestion(
     t,
   );
 
-  let answer = uniqueAnswers(question.right).join(" / ");
-  if (!answer) answer = joinText(question.answer);
-  if (!answer) {
+  // The right answers, and the "complex answer" (SIGame's answer part:
+  // text and/or media) when the pack has one (feature 30).
+  const rightAnswer = uniqueAnswers(question.right).join(" / ");
+  const complexText = joinText(question.answer);
+  const hasComplexAnswer = complexText.length > 0 || answerMedia.length > 0;
+
+  let answer = hasComplexAnswer ? complexText : rightAnswer;
+  let hostAnswer: string | undefined;
+  if (
+    hasComplexAnswer &&
+    rightAnswer &&
+    rightAnswer.toLowerCase() !== complexText.toLowerCase()
+  ) {
+    hostAnswer = rightAnswer;
+  }
+  if (!answer && answerMedia.length === 0) {
     answer = t("siq.noAnswerPlaceholder");
     warnings.push(t("siq.warn.noAnswer", { where }));
   }
@@ -202,6 +220,7 @@ async function convertQuestion(
     answer,
     value: question.price,
   };
+  if (hostAnswer) clue.hostAnswer = hostAnswer;
   if (media.length > 0) clue.media = media;
   if (answerMedia.length > 0) clue.answerMedia = answerMedia;
 
@@ -221,8 +240,11 @@ async function convertQuestion(
   if (choices && "error" in choices) {
     warnings.push(t("siq.warn.at", { where, reason: choices.error }));
   } else if (choices) {
+    // Multiple choice: the right option is the answer, as before; the
+    // complex answer's media still shows with it, no host hint needed.
     clue.choices = choices.choices;
     clue.answer = choices.answer;
+    delete clue.hostAnswer;
   }
 
   const type = question.type.trim().toLowerCase();

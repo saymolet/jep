@@ -37,15 +37,67 @@ export function isResolved(
 }
 
 function hideAnswer(clue: Clue): Clue {
-  // Drop answerMedia entirely (not just its content); the options of a
-  // multiple choice question stay, and nothing else names the answer.
+  // Drop answerMedia and the host's hint entirely (not just their content);
+  // the options of a multiple choice question stay, and nothing else names
+  // the answer.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { answerMedia, ...rest } = clue;
+  const { answerMedia, hostAnswer, ...rest } = clue;
   return { ...rest, answer: "" };
 }
 
-/** withholdAnswers returns the game without the answers (and answer media)
- * of every question not resolved yet. Resolved questions keep theirs. */
+/** canSeeHostAnswers: the visitor `userId` may get the host's hints
+ * (`hostAnswer`, feature 30) — they are the host, or the site admin. Unlike
+ * the answers, nobody else ever gets them: not players, not the TV, not
+ * anyone in a room without a host, not even once a question is resolved. */
+export function canSeeHostAnswers(
+  state: Pick<State, "host">,
+  userId: string | null,
+  isAdmin: boolean,
+) {
+  return isAdmin || (state.host !== null && state.host.userId === userId);
+}
+
+/** withoutHostAnswers returns the game without any `hostAnswer` (the host's
+ * hint of a SIGame "complex answer", feature 30). */
+export function withoutHostAnswers<G extends Game>(game: G): G {
+  return {
+    ...game,
+    boards: game.boards.map((board) => ({
+      ...board,
+      categories: board.categories.map((category) => ({
+        ...category,
+        clues: category.clues.map((clue) => {
+          if (clue.hostAnswer === undefined) return clue;
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { hostAnswer, ...rest } = clue;
+          return rest;
+        }),
+      })),
+    })),
+  };
+}
+
+/** gameForViewer is the game as the visitor `userId` (null: the TV) may
+ * see it in a room: without the answers of unresolved questions when
+ * `shouldWithholdAnswers`, and without the host's hints unless
+ * `canSeeHostAnswers`. The flags let the page refetch when they change. */
+export function gameForViewer<G extends Game>(
+  game: G,
+  state: Pick<State, "host" | "isAnswered" | "revealed">,
+  userId: string | null,
+  isAdmin: boolean,
+): { game: G; answersHidden: boolean; hostAnswersShown: boolean } {
+  const answersHidden = shouldWithholdAnswers(state, userId, isAdmin);
+  const hostAnswersShown = canSeeHostAnswers(state, userId, isAdmin);
+  let viewed = answersHidden ? withholdAnswers(game, state) : game;
+  if (!hostAnswersShown) viewed = withoutHostAnswers(viewed);
+  return { game: viewed, answersHidden, hostAnswersShown };
+}
+
+/** withholdAnswers returns the game without the answers (answer media and
+ * host hints too) of every question not resolved yet. Resolved questions keep
+ * theirs; a resolved question's host hint is removed by `withoutHostAnswers`
+ * (see `gameForViewer`). */
 export function withholdAnswers<G extends Game>(
   game: G,
   state: Pick<State, "isAnswered" | "revealed">,
@@ -75,7 +127,9 @@ export interface AnswerReveal {
 /** getAnswerToReveal is the reveal_answer payload the server must insert
  * now: in host mode, the active question was resolved (its answer is shown
  * to everyone) and its answer wasn't revealed yet. `state` must be replayed
- * with the full game (server side). */
+ * with the full game (server side). The payload is what players see — never
+ * the host's hint (`hostAnswer`). The answer may be "" when the answer media
+ * carries it. */
 export function getAnswerToReveal(
   state: Pick<
     State,

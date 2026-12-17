@@ -190,6 +190,15 @@ export function stateToGameEngine(
     buzzes: state.buzzes,
     category,
     clue,
+    /** The active question's answer is on this page: it wasn't withheld
+     * (host mode, feature 22) or the server revealed it. Decided from the
+     * state, not from the answer text: a SIGame "complex answer" may be only
+     * media, with an empty `answer` (feature 30). */
+    answerArrived:
+      clue !== undefined &&
+      (state.revealed.has(clueKey) ||
+        clue.answer !== "" ||
+        (clue.answerMedia?.length ?? 0) > 0),
     checkCorrection: state.checkCorrection,
     connectionState,
     getCheckCorrection: (userId: string) =>
@@ -310,12 +319,17 @@ export function useGameEngine(
   presence: PresenceRole | null = null,
   {
     answersHidden = false,
+    hostAnswersShown = false,
     presenceIdentity,
   }: {
     /** The loader withheld the answers of unresolved questions (host mode,
      * feature 22). When this changes the state is rebuilt with the new game
      * data. */
     answersHidden?: boolean;
+    /** The loader kept the host's hints (`hostAnswer`, feature 30): this
+     * visitor is the host or the admin. Rebuilds the state when it changes,
+     * like `answersHidden`. */
+    hostAnswersShown?: boolean;
     /** Announced with a spectator's presence so the admin can make them the
      * host (feature 22). */
     presenceIdentity?: PresenceIdentity;
@@ -360,10 +374,11 @@ export function useGameEngine(
   // Host mode switched (a host claimed or freed the seat) and the loader
   // sent the game with (or without) the answers: replay the known events
   // with it, so the engine and the board use the new game data.
-  const answersHiddenRef = React.useRef(answersHidden);
+  const gameView = `${answersHidden}:${hostAnswersShown}`;
+  const gameViewRef = React.useRef(gameView);
   React.useEffect(() => {
-    if (answersHiddenRef.current === answersHidden) return;
-    answersHiddenRef.current = answersHidden;
+    if (gameViewRef.current === gameView) return;
+    gameViewRef.current = gameView;
     dispatch({
       type: REPLACE_STATE,
       state: applyRoomEventsToState(
@@ -371,7 +386,7 @@ export function useGameEngine(
         knownEvents.current ?? [],
       ),
     });
-  }, [answersHidden, game]);
+  }, [gameView, game]);
 
   /** Merge room events from any source (realtime, catch-up fetch, loader
    * snapshot) into state. `complete` marks a source that returns every event

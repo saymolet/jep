@@ -20,7 +20,9 @@ before deploying this branch)
 
 - **Download JSON:** the game page (`/game/<id>`) has a **Download JSON** link (also still in
   the profile's game menu and the home page offline download). The file is a normal
-  `.jep.json` game.
+  `.jep.json` game. It is the whole pack, so it keeps the host's hints (`hostAnswer`, feature
+  30); uploading it again keeps them too. `/game.schema.json` describes `hostAnswer` and
+  `forAll`.
 - **Upload / import:** the upload box on the home page and the profile ("Upload or import a
   game") takes a Jep! game (`.jep.json`, up to 1 MB) **or** a SIGame pack (`.siq`, up to
   200 MB). Drag and drop works too. Guests' uploads are public, logged-in users' unlisted (as
@@ -58,13 +60,14 @@ Media files are found in the zip by name: names in the zip are URI-escaped
 | question price                                                                   | `value`                                                                                                        |
 | text (`text`, `say`) items                                                       | `clue` (joined with spaces)                                                                                    |
 | image / audio (`voice`) / video items                                            | `media` (uploaded to Storage)                                                                                  |
-| content after the marker / `answer` param                                        | `answerMedia` (answer text is not shown, see limitations)                                                      |
-| right answers                                                                    | `answer`, alternatives joined with " / " (fallback: answer text; else "(no answer in the pack)" + warning)     |
+| content after the marker / `answer` param ("complex answer", feature 30)         | what players see: its text → `answer` ("" when only media), its media → `answerMedia`                          |
+| right answers                                                                    | no complex answer: `answer` (" / "-joined); with one: the host's hint `hostAnswer` (host only, feature 30)     |
+| no right answer, no complex answer                                               | `answer` = "(no answer in the pack)" + warning                                                                 |
 | `cat`, `bagcat`, `secret`, `secretPublicPrice`, `secretNoQuestion`               | `secret: true`, `secretTopic` = theme param, `secretValue` = price (range → maximum; 0 → keep the cell value)  |
 | `auction`, `stake`, `stakeAll`                                                   | `wagerable: true`                                                                                              |
 | `noRisk` / `sponsored`, `forYourself`, `forAll`, `simple`, `withButton`, default | normal question (Jep! has no no-risk / for-all mechanics)                                                      |
 | unknown type                                                                     | normal question + warning                                                                                      |
-| v5 `answerType=select` with 2–6 text options                                     | `choices`, `answer` = the right option's text (otherwise options are dropped with a warning)                   |
+| v5 `answerType=select` with 2–6 text options                                     | `choices`, `answer` = the right option's text, no hint (otherwise options are dropped with a warning)          |
 | final round (`type="final"`/`themeList`)                                         | one board with **one long-form final question: the first final theme**; the other themes are skipped (warning) |
 | HTML items                                                                       | skipped (warning)                                                                                              |
 | links (non-ref items)                                                            | used as-is if valid `https:` media; otherwise skipped                                                          |
@@ -184,8 +187,9 @@ the import summary.
 
 - **Deleting a game doesn't delete its imported media** (files stay in the bucket under their
   `siq/<uuid>/` prefix). Cleaning up would need a prefix column or a URL scan on delete.
-- Answer text after the marker / in the `answer` param is not shown (Jep! has no answer note);
-  it is only used as the answer when the pack has no right answers.
+- ~~Answer text after the marker / in the `answer` param is not shown~~ — since feature 30 it
+  is the answer players see, and the right answers become the host's hint `hostAnswer` (see
+  [30 — Game night 3 fixes](./30-game-night-3.md#sigame-complex-answers-hostanswer)).
 - Round names are lost (Jep! boards have no names).
 - SIGame specifics without a Jep! equivalent play as normal questions: no-risk (no penalty),
   for-all, "give it to yourself" secret selection modes, price choice for secret ranges (Jep!

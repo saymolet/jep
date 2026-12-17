@@ -17,7 +17,7 @@ import { stateFromGame, type State } from "~/engine/state";
 import { ConnectionState, stateToGameEngine } from "~/engine/use-game-engine";
 import { I18nProvider, type Locale } from "~/i18n";
 import type { Game } from "~/models/convert.server";
-import { withholdAnswers } from "~/models/withhold-answers";
+import { gameForViewer } from "~/models/withhold-answers";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -73,19 +73,31 @@ afterEach(() => {
 
 /** Renders the room for `userId` the way the loader would send it: the
  * host gets the whole game, everyone else the game without the answers of
- * unresolved questions. */
+ * unresolved questions and without the host's hints. */
 function render(
   steps: Step[],
   userId: string,
   {
     locale = "en",
     watching = false,
-  }: { locale?: Locale; watching?: boolean } = {},
+    fullGame = WATCH_GAME,
+    loadedAfter = steps,
+  }: {
+    locale?: Locale;
+    watching?: boolean;
+    fullGame?: Game;
+    /** The steps played when the loader ran (default: all of them). */
+    loadedAfter?: Step[];
+  } = {},
 ) {
-  const full = play(steps);
-  const hidden = userId !== HOST && full.host !== null;
-  const game = hidden ? withholdAnswers(WATCH_GAME, full) : WATCH_GAME;
-  const state = hidden ? play(steps, game) : full;
+  const full = play(steps, fullGame);
+  const { game } = gameForViewer(
+    fullGame,
+    play(loadedAfter, fullGame),
+    userId,
+    false,
+  );
+  const state = game === fullGame ? full : play(steps, game);
   const engine = stateToGameEngine(game, state, () => null, {
     connectionState: ConnectionState.CONNECTED,
   });
@@ -349,5 +361,114 @@ describe("host seat", () => {
   it("in Ukrainian", () => {
     render(STEPS.join, VISITOR, { locale: "uk" });
     expect(button(/Вести гру/)).toBeTruthy();
+  });
+});
+
+/** WATCH_GAME with a SIGame "complex answer" on the first question (feature
+ * 30): players see `answer` (and its media), the host also the hint. */
+function complexAnswerGame(answer: string, withMedia: boolean): Game {
+  return {
+    ...WATCH_GAME,
+    boards: WATCH_GAME.boards.map((board, round) => ({
+      ...board,
+      categories: board.categories.map((category, j) => ({
+        ...category,
+        clues: category.clues.map((clue, i) =>
+          round === 0 && i === 0 && j === 0
+            ? {
+                ...clue,
+                answer,
+                hostAnswer: "лох",
+                ...(withMedia
+                  ? {
+                      answerMedia: [
+                        { type: "image" as const, src: "https://x/answer.png" },
+                      ],
+                    }
+                  : {}),
+              }
+            : clue,
+        ),
+      })),
+    })),
+  };
+}
+
+describe("complex answers (feature 30)", () => {
+  const REVEALED = (answer: string, withMedia: boolean): Step[] => [
+    ...ANN_ANSWERING,
+    {
+      type: ActionType.Check,
+      payload: { ...at(ANN, 0, 0), correct: true, host: true },
+    },
+    {
+      type: ActionType.RevealAnswer,
+      payload: {
+        round: 0,
+        i: 0,
+        j: 0,
+        answer,
+        ...(withMedia
+          ? { answerMedia: [{ type: "image", src: "https://x/answer.png" }] }
+          : {}),
+      },
+    },
+  ];
+  const answerImage = () =>
+    document.body.querySelector('img[src="https://x/answer.png"]');
+
+  it("the host sees the hint above the answer players will see", () => {
+    render(ANN_ANSWERING, HOST, {
+      fullGame: complexAnswerGame("Красавчик", false),
+    });
+    expect(query("host-hint")?.textContent).toBe("Host hint: лох");
+    expect(query("host-answer")?.textContent).toContain("Красавчик");
+  });
+
+  it("the host sees the hint of a media-only answer, in Ukrainian too", () => {
+    render(ANN_ANSWERING, HOST, {
+      fullGame: complexAnswerGame("", true),
+      locale: "uk",
+    });
+    expect(query("host-hint")?.textContent).toBe("Підказка ведучому: лох");
+    expect(answerImage()).not.toBeNull();
+  });
+
+  it("no hint without a complex answer", () => {
+    render(ANN_ANSWERING, HOST);
+    expect(query("host-hint")).toBeNull();
+  });
+
+  it("players see only the complex answer, never the hint", () => {
+    const fullGame = complexAnswerGame("Красавчик", false);
+    render(REVEALED("Красавчик", false), BOB, { fullGame });
+    expect(text()).toContain("Красавчик");
+    expect(text()).not.toContain("лох");
+    expect(query("host-hint")).toBeNull();
+  });
+
+  it("players see a media-only answer, not a reveal that never comes", () => {
+    const fullGame = complexAnswerGame("", true);
+    render(REVEALED("", true), BOB, { fullGame });
+    expect(answerImage()).not.toBeNull();
+    expect(text()).not.toContain("Here comes the answer");
+    expect(text()).not.toContain("лох");
+  });
+
+  it("players see a media-only answer revealed after the page loaded", () => {
+    const fullGame = complexAnswerGame("", true);
+    render(REVEALED("", true), BOB, { fullGame, loadedAfter: ANN_ANSWERING });
+    expect(answerImage()).not.toBeNull();
+    expect(text()).not.toContain("Here comes the answer");
+  });
+
+  it("players wait for the reveal before it arrives", () => {
+    const fullGame = complexAnswerGame("", true);
+    render(REVEALED("", true).slice(0, -1), BOB, {
+      fullGame,
+      loadedAfter: ANN_ANSWERING,
+    });
+    expect(text()).toContain("Here comes the answer");
+    expect(answerImage()).toBeNull();
   });
 });

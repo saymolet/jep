@@ -9,6 +9,8 @@ export const host = {
   "host.stop": "Stop hosting",
   "host.stopHelp": "Players will mark their own answers again.",
   "host.answer": "Answer",
+  "host.hint": "Host hint: {answer}",
+  "host.hintHelp": "Only you see this; players see the answer below.",
   "host.answerHidden": "The answer appears when the question is over.",
   "host.isAnswering": "{name} is answering",
   "host.secretAnswering": "Cat in the bag: {name} is answering",

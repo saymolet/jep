@@ -24,7 +24,7 @@
                 <atom type="image">@кот.png</atom>
                 <atom type="marker" />
                 <atom type="image">@blue.png</atom>
-                <atom>Text after the marker is not shown</atom>
+                <atom>A cat in a box</atom>
               </scenario>
               <right>
                 <answer>Cat</answer>

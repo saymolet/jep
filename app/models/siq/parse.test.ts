@@ -159,7 +159,7 @@ describe("parseSiqXml (v4)", () => {
       { kind: "image", value: "blue.png", isRef: true },
       {
         kind: "text",
-        value: "Text after the marker is not shown",
+        value: "A cat in a box",
         isRef: false,
       },
     ]);

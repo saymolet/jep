@@ -45,8 +45,10 @@ const JUDGE_BUTTON =
   "inline-flex min-h-12 min-w-28 touch-manipulation items-center justify-center rounded-xl px-5 py-3 text-lg font-bold text-white shadow-md transition-colors focus:ring-2 focus:ring-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
 /** HostAnswer is the correct answer, always in view of the host: the text
- * and the answer's own pictures, sound or video. */
-function HostAnswer({ clue }: { clue: Clue }) {
+ * and the answer's own pictures, sound or video — what players see once it is
+ * revealed. A SIGame pack's short answer (`hostAnswer`, feature 30) is the
+ * host's hint above it: only the host gets it, players never see it. */
+export function HostAnswer({ clue }: { clue: Clue }) {
   const { t } = useTranslation();
   const media = clue.answerMedia ?? [];
   return (
@@ -55,12 +57,23 @@ function HostAnswer({ clue }: { clue: Clue }) {
       data-testid="host-answer"
       aria-label={t("host.answer")}
     >
+      {clue.hostAnswer ? (
+        <p
+          className="rounded-lg bg-yellow-300/15 px-3 py-1 text-lg font-bold break-words text-yellow-200"
+          data-testid="host-hint"
+          title={t("host.hintHelp")}
+        >
+          {t("host.hint", { answer: clue.hostAnswer })}
+        </p>
+      ) : null}
       <p className="text-xs font-semibold tracking-wide text-cyan-200 uppercase">
         {t("host.answer")}
       </p>
-      <p className="font-korinna text-2xl font-bold break-words text-cyan-300 uppercase text-shadow-md sm:text-3xl">
-        {clue.answer}
-      </p>
+      {clue.answer ? (
+        <p className="font-korinna text-2xl font-bold break-words text-cyan-300 uppercase text-shadow-md sm:text-3xl">
+          {clue.answer}
+        </p>
+      ) : null}
       {media
         .filter((b) => b.type === "image")
         .map((block, i) => (

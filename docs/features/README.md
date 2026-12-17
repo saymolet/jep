@@ -30,3 +30,4 @@ See the backlog in [../README.md](../README.md#feature-backlog).
 - [27 — Buzzers like SIGame, host multipliers, calmer soundboard](./27-buzzer-flow.md)
 - [28 — Pictures and videos fill the screen](./28-fullscreen-media.md)
 - [29 — TV and buzz-order polish](./29-tv-polish.md)
+- [30 — Game night 3 fixes](./30-game-night-3.md)
