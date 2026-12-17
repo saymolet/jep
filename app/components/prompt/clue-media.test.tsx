@@ -269,12 +269,15 @@ describe("media size (feature 26)", () => {
   it("fills the room left on desktops; a fixed height on phones (feature 28)", () => {
     renderClue({ clue: "Some clue" });
     const { img, video, iframe } = classes();
-    // A height, not a max-height: a 300 px picture grows to fill it.
+    // A height, not a max-height: a 300 px picture grows to fill its cell
+    // of the picture grid, which takes the room left (feature 30).
     expect(img).toContain("h-full");
     expect(img).toContain("w-full");
     expect(img).toContain("object-contain");
     expect(img).not.toContain("max-h-");
-    expect(img).toContain("buzzbar:h-[32dvh]");
+    const grid = container.querySelector("[data-testid=media-grid]");
+    expect(grid?.className).toContain("flex-1");
+    expect(grid?.className).toContain("buzzbar:h-[32dvh]");
     expect(video).toContain("h-full");
     expect(video).toContain("object-contain");
     expect(iframe).toContain("h-full");
@@ -299,7 +302,9 @@ describe("media size (feature 26)", () => {
 
   it("takes an explicit size (the host's view)", () => {
     renderClue({ clue: "Who is this?", mediaSize: "host" });
-    expect(classes().img).toContain("h-[30dvh]");
+    expect(
+      container.querySelector("[data-testid=media-grid]")?.className,
+    ).toContain("h-[30dvh]");
     expect(classes().video).toContain("h-[30dvh]");
   });
 });

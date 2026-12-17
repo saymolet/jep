@@ -295,8 +295,9 @@ export function ViewerPromptContent({
     <>
       {header}
       <ClueText
-        // A new player per phase, so media starts (or not) per phase.
-        key={type}
+        // No key per phase: the same players stay mounted, so the
+        // question's clip plays on through the answer (feature 30). Media
+        // starts by itself only when it first appears.
         variant={variant}
         clue={clue.clue}
         answer={clue.answer}
