@@ -86,3 +86,60 @@ Import a `.siq` with a question whose right answer is "лох" and whose complex
 "Красавчик" (and another with only a picture/video as the complex answer). Host a room: the
 host sees "Host hint: лох" above "Красавчик"; players and the TV see "Красавчик" (or the media)
 when the answer is shown, never "лох". A question with only a right answer shows it to everyone.
+
+## Game logic (feature 30)
+
+Owner's notes from game night 3 (2026-11-27), verbatim:
+
+- "Іногда багає і все одно неправильно показує хто первий відповідає"
+- "Добавить возможность начинать з якогось раунда"
+- "В кіт у мішку не повинно бути каунтдаун до відповіді"; spec: in a cat in the bag with a
+  video, the video's playing time must not count toward the receiver's answer time, which
+  starts in full after the video.
+- "Немає питань для всіх"
+
+### Who answers first
+
+Buzzes within 200 ms (`QUANTIZATION_FACTOR_MS`) tie and the engine breaks the tie, so the fastest
+reaction time isn't always the one who answers. `Buzzes` (`app/components/prompt/buzz.tsx`)
+now lists `winningBuzzer` first, then the others by time. As before (feature 29), the order is
+hidden while the buzzers decide.
+
+### Start from any round
+
+- New `jump_round` event `{ userId, round, host|admin }`, sent through `POST /room/:id/round`.
+- **When:** in a round's preview (`PreviewRound`), before it starts.
+- **Who:** the host or the admin; in a room without a host, a player.
+- **Effect:** the engine switches to that round: board, clue count, played questions of that
+  round if it was played before.
+- **UI:** the start dialog shows "Round to play" chips (`round-picker`) to the host/admin (or the
+  board-control player without a host).
+
+### A cat in the bag's answer time after its clip
+
+- `giveSecretClue` sets `state.answerClockPending` when the secret question has audio/video:
+  `answerStartedAt` stays null, so no answer timer runs and nobody is marked wrong.
+- The room's opener device (`useBuzzerOpener`) waits for the clip's length (no random delay;
+  10 s fallback when the length can't be read). It then sends `open_buzzers`, which the engine
+  takes as "the clip is over": `answerStartedAt = event ts`.
+- Secret questions without a clip start the time at once, as before.
+
+### Questions for everyone
+
+- `Clue.forAll` (+ `longForm`, not wagerable; column `clues.for_all`); SIGame `forAll` questions
+  import as such (a multiple-choice forAll stays a normal question).
+- `ChooseClue` on one goes straight to `ReadLongFormClue` with no wagers and every player
+  answering. The host judges each answer: right +value, wrong −value. Board control stays with
+  the chooser.
+- Headers show "👥 Question for everyone · <category> for $<value>" (`ForAllTag`).
+
+### Tests
+
+- `app/engine/engine-night3.test.ts`: jump_round rules, the cat's pending answer clock,
+  questions for everyone.
+- `app/components/prompt/buzz.test.tsx`: the winner first.
+- `app/routes/room.host-role.test.ts`: the round route.
+- `app/models/siq/import.server.test.ts`: forAll import.
+
+Picture grids, no overlap, audio after the answer and pictures after a clip are in
+`30-media-layout.md`.

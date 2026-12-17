@@ -363,8 +363,7 @@ function giveSecretClue(
   // while it plays (feature 30).
   const clue = getActiveClue(draft);
   const hasClip =
-    clue?.media?.some((m) => m.type === "audio" || m.type === "video") ??
-    false;
+    clue?.media?.some((m) => m.type === "audio" || m.type === "video") ?? false;
   draft.answerClockPending = hasClip && startedAt !== null;
   draft.answerStartedAt = draft.answerClockPending ? null : startedAt;
   draft.answerTimedOut = null;

@@ -47,11 +47,11 @@ import { getMockGame, MOCK_GAME } from "~/models/mock.server";
 
 import { action as adminAction } from "./room.$roomId.admin";
 import { action as buzzersAction } from "./room.$roomId.buzzers";
-import { action as roundAction } from "./room.$roomId.round";
 import { action as checkAction } from "./room.$roomId.check";
 import { action as hostAction } from "./room.$roomId.host";
 import { action as nextAction } from "./room.$roomId.next-clue";
 import { action as playerAction } from "./room.$roomId.player";
+import { action as roundAction } from "./room.$roomId.round";
 import { action as settingsAction } from "./room.$roomId.settings";
 import { action as startAction } from "./room.$roomId.start";
 
