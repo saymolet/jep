@@ -61,7 +61,20 @@ export const ClueSchema = z
   .object({
     // The clue text may be empty when media carries the question.
     clue: z.string().trim(),
-    answer: z.string().trim().min(1, "answer must not be empty"),
+    /** What players see as the answer. May be empty when `answerMedia`
+     * carries it (a SIGame "complex answer" that is only a picture/video). */
+    answer: z.string().trim(),
+    /** The pack's short answer, shown to the host only, when the answer
+     * players see is a SIGame "complex answer" (feature 30). */
+    hostAnswer: z
+      .string()
+      .trim()
+      .min(1, "hostAnswer must not be empty; remove the field instead")
+      .optional(),
+    /** A question for everyone (SIGame "forAll", feature 30): every player
+     * writes an answer, right +value, wrong -value, no wagers. Played like a
+     * long-form clue, so it also needs `longForm: true`. */
+    forAll: z.boolean().optional(),
     value: z.number(),
     imageSrc: z
       .string()
@@ -111,8 +124,19 @@ export const ClueSchema = z
       path: ["clue"],
     },
   )
-  .refine((clue) => !clue.longForm || clue.wagerable, {
+  .refine(
+    (clue) => clue.answer.length > 0 || (clue.answerMedia?.length ?? 0) > 0,
+    {
+      message: "answer must not be empty (unless the answer has media)",
+      path: ["answer"],
+    },
+  )
+  .refine((clue) => !clue.longForm || clue.wagerable || clue.forAll, {
     message: "long-form clues must also be wagerable",
+  })
+  .refine((clue) => !clue.forAll || (clue.longForm && !clue.wagerable), {
+    message: "a question for everyone is long-form and not wagerable",
+    path: ["forAll"],
   })
   .refine((clue) => !clue.secret || (!clue.wagerable && !clue.longForm), {
     message: "secret clues cannot be wagerable or long-form",

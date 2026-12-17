@@ -60,14 +60,19 @@ function fakeClient() {
     },
     from: (table: string) => {
       expect(table).toBe("room_events");
-      return {
-        select: () => ({
-          order: () => ({
-            eq: (_column: string, roomId: number) =>
-              ok(db.events.get(roomId) ?? []),
-          }),
-        }),
+      // getRoomEvents reads page by page: select → eq → order → range.
+      let roomId = 0;
+      const query = {
+        select: () => query,
+        eq: (_column: string, id: number) => {
+          roomId = id;
+          return query;
+        },
+        order: () => query,
+        range: (from: number, to: number) =>
+          ok((db.events.get(roomId) ?? []).slice(from, to + 1)),
       };
+      return query;
     },
   };
 }

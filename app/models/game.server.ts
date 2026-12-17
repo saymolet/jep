@@ -131,6 +131,12 @@ export function dbClueToClue(clue: DbClue): Clue {
     secret: undefined,
     ...dbSecretToSecret(clue),
     ...dbReadTimeToReadTime(clue.read_time_sec),
+    ...(clue.host_answer?.trim()
+      ? { hostAnswer: clue.host_answer.trim() }
+      : {}),
+    ...(clue.for_all && clue.long_form && !clue.wagerable
+      ? { forAll: true }
+      : {}),
   };
 }
 
@@ -154,6 +160,8 @@ export function clueToDbClue(
     secret_topic: clue.secret ? (clue.secretTopic ?? null) : null,
     secret_value: clue.secret ? (clue.secretValue ?? null) : null,
     read_time_sec: clue.readTimeSec ?? null,
+    host_answer: clue.hostAnswer ?? null,
+    for_all: clue.forAll ? true : null,
   };
 }
 
