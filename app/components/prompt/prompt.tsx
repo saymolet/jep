@@ -245,6 +245,9 @@ export function ClueText({
 }) {
   const { fontSize, ref } = useFitText<HTMLParagraphElement>({
     maxFontSize: 200,
+    // The answer appearing (or a hidden text block being shown) must fit
+    // again, or big text runs over the pictures below.
+    refitKey: `${clue}|${answer}|${showAnswer}|${media.length}|${variant}`,
   });
   const pointerType = React.useRef("");
   // The host's replays of the question's audio/video (feature 23).
@@ -325,6 +328,9 @@ export function ClueText({
                 ? "max-h-[55dvh]"
                 : "max-h-96",
             hasMedia && !hasText && "hidden",
+            // A gap above the media: the tails of big letters (Д, Щ, Й…)
+            // reach below the line, so pad by a share of the font size.
+            hasMedia && "mb-2 pb-[0.35em]",
           )}
           ref={ref}
           style={{ fontSize, opacity: fontSize ? 1 : 0 }}

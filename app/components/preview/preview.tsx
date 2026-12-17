@@ -349,6 +349,18 @@ function PreviewRoundDialog({
           </p>
         </div>
       ) : null}
+      {numRounds > 1 &&
+      (isHost || isAdmin || (!hostMode && boardControl === userId)) ? (
+        <RoundPicker
+          Form={Form}
+          roomId={roomId}
+          userId={userId}
+          round={round}
+          numRounds={numRounds}
+          // The engine checks the host's own id; the admin may pick too.
+          actorField={isHost ? "host" : isAdmin ? "admin" : null}
+        />
+      ) : null}
       {round === 0 ? (
         <div className="flex flex-col gap-2">
           {isHost ? null : (
@@ -367,18 +379,6 @@ function PreviewRoundDialog({
             </Link>
           </div>
         </div>
-      ) : null}
-      {numRounds > 1 &&
-      (isHost || isAdmin || (!hostMode && boardControl === userId)) ? (
-        <RoundPicker
-          Form={Form}
-          roomId={roomId}
-          userId={userId}
-          round={round}
-          numRounds={numRounds}
-          // The engine checks the host's own id; the admin may pick too.
-          actorField={isHost ? "host" : isAdmin ? "admin" : null}
-        />
       ) : null}
       <div className="mb-4">
         <AnswerTimerSettings
