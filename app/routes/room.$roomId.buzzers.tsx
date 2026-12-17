@@ -77,11 +77,27 @@ export async function action({ request, params }: Route.ActionArgs) {
     }
   }
   const { round, i, j } = form;
-  const current =
-    state.type === GameState.ReadClue &&
+  const sameClue =
     state.round === round &&
     state.activeClue?.[0] === i &&
     state.activeClue[1] === j;
+  // A cat in the bag's clip is over: start the receiver's answer time.
+  if (
+    form.intent === "open" &&
+    sameClue &&
+    state.type === GameState.RevealAnswerToBuzzer &&
+    state.answerClockPending
+  ) {
+    await createRoomEventAsServer(room.id, ActionType.OpenBuzzers, {
+      userId: form.userId,
+      round,
+      i,
+      j,
+      ...actor,
+    });
+    return null;
+  }
+  const current = state.type === GameState.ReadClue && sameClue;
   // Another device already did it, or the question moved on: nothing to do.
   if (!current) return null;
   if (form.intent === "open" ? state.buzzersOpen : !state.buzzersOpen) {

@@ -262,6 +262,8 @@ export function stateToGameEngine(
     mediaReplayCount: getMediaReplayCount(state),
     /** The buzzers of the open question are open (feature 27). */
     buzzersOpen: state.buzzersOpen ?? false,
+    /** A cat in the bag's answer time waits for its clip (feature 30). */
+    answerClockPending: state.answerClockPending ?? false,
     /** The room's soundboard is on (feature 27). */
     soundboardEnabled: !state.soundboardOff,
     /** What the game waits for from a player (the admin panel). */

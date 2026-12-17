@@ -171,6 +171,10 @@ export interface State {
   /** The host (or the admin) turned the room's soundboard off (feature
    * 27). Older states have none: on. */
   readonly soundboardOff?: boolean;
+  /** A cat in the bag with audio/video was handed over: the receiver's
+   * answer time hasn't started yet; it starts when the clip is over
+   * (open_buzzers, feature 30). */
+  readonly answerClockPending?: boolean;
 
   // per round state
   readonly activeClue: [number, number] | null;

@@ -166,6 +166,56 @@ export function JoinGameDialog({
   );
 }
 
+/** RoundPicker chooses which round to play next (feature 30), e.g. to start
+ * a game from round 3. Only before the round starts. */
+function RoundPicker({
+  Form,
+  roomId,
+  userId,
+  round,
+  numRounds,
+  actorField,
+}: {
+  Form: typeof fetcherForm;
+  roomId: number;
+  userId: string;
+  round: number;
+  numRounds: number;
+  actorField: "host" | "admin" | null;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="mb-4 flex flex-col gap-1.5" data-testid="round-picker">
+      <span className="text-sm text-white opacity-70">
+        {t("room.pickRound")}
+      </span>
+      <div className="flex flex-wrap gap-1">
+        {Array.from({ length: numRounds }, (_, r) => (
+          <Form key={r} method="POST" action={`/room/${roomId}/round`}>
+            <input type="hidden" name="userId" value={userId} />
+            <input type="hidden" name="round" value={r} />
+            {actorField ? (
+              <input type="hidden" name={actorField} value="true" />
+            ) : null}
+            <button
+              type="submit"
+              aria-pressed={r === round}
+              disabled={r === round}
+              className={
+                r === round
+                  ? "min-w-12 rounded-lg border border-blue-600 bg-blue-600 px-3 py-1.5 text-sm text-white"
+                  : "min-w-12 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-sm text-slate-300 hover:bg-blue-600/20"
+              }
+            >
+              {r + 1}
+            </button>
+          </Form>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function PreviewRoundDialog({
   board,
   boardControl,
@@ -317,6 +367,18 @@ function PreviewRoundDialog({
             </Link>
           </div>
         </div>
+      ) : null}
+      {numRounds > 1 &&
+      (isHost || isAdmin || (!hostMode && boardControl === userId)) ? (
+        <RoundPicker
+          Form={Form}
+          roomId={roomId}
+          userId={userId}
+          round={round}
+          numRounds={numRounds}
+          // The engine checks the host's own id; the admin may pick too.
+          actorField={isHost ? "host" : isAdmin ? "admin" : null}
+        />
       ) : null}
       <div className="mb-4">
         <AnswerTimerSettings

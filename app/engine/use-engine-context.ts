@@ -63,6 +63,7 @@ export const GameEngineContext = React.createContext<
   host: null,
   mediaReplayCount: 0,
   buzzersOpen: false,
+  answerClockPending: false,
   soundboardEnabled: true,
   canSkipOpenClue: false,
 });

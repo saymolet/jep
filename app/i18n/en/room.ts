@@ -185,6 +185,9 @@ export const room = {
   "room.admin.skipConfirm": "Skip this question?",
   "room.admin.skipYes": "Yes, skip",
   "room.admin.cancel": "Cancel",
+  "room.error.roundBetweenRounds":
+    "the round can only be changed before it starts",
+  "room.pickRound": "Round to play",
   "room.admin.openBuzzers": "Open the buzzers now",
   "room.admin.closeBuzzers": "Close the buzzers now",
   "room.admin.kickConfirm": "Kick {name}?",

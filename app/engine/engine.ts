@@ -29,6 +29,7 @@ import {
   parseReleaseHost,
   isFromPlayerClaim,
   parseBuzzerControl,
+  parseJumpRound,
   parseReplayMedia,
   parseRevealAnswer,
 } from "./actions";
@@ -169,6 +170,10 @@ export enum ActionType {
    * over. Players whose device hasn't reported count as not buzzing, so a
    * phone that's asleep or lagging never holds up the game. */
   CloseBuzzers = "close_buzzers",
+  /** JumpRound (feature 30, inserted by the server): in a round's preview,
+   * the host / admin (or, without a host, a player) picks which round to
+   * play instead — e.g. start a game from round 3. */
+  JumpRound = "jump_round",
   /** Restore replaces the entire state (used for restoring saved solo games). */
   Restore = "restore",
 }
@@ -353,7 +358,15 @@ function giveSecretClue(
     ]),
   );
   draft.type = GameState.RevealAnswerToBuzzer;
-  draft.answerStartedAt = startedAt;
+  // A cat in the bag with audio/video: the receiver's answer time starts
+  // once the clip is over (the opener device sends open_buzzers then), not
+  // while it plays (feature 30).
+  const clue = getActiveClue(draft);
+  const hasClip =
+    clue?.media?.some((m) => m.type === "audio" || m.type === "video") ??
+    false;
+  draft.answerClockPending = hasClip && startedAt !== null;
+  draft.answerStartedAt = draft.answerClockPending ? null : startedAt;
   draft.answerTimedOut = null;
 }
 
@@ -734,6 +747,7 @@ function resolveBuzzes(
   // Reveal the answer to the winning buzzer and let them evaluate its
   // correctness. Their answer turn (and answer timer) starts now.
   draft.type = GameState.RevealAnswerToBuzzer;
+  draft.answerClockPending = false;
   draft.answerStartedAt = ts;
   draft.answerTimedOut = null;
 }
@@ -967,6 +981,17 @@ function reduceGame(state: State, action: Action): State {
             return;
           }
           draft.type = GameState.PassClue;
+          return;
+        }
+
+        if (clue.forAll) {
+          // A question for everyone (feature 30): every player writes an
+          // answer for the question's value, no wagers.
+          draft.type = GameState.ReadLongFormClue;
+          draft.activeClue = [i, j];
+          draft.buzzes = new Map();
+          draft.numExpectedWagers = 0;
+          draft.longFormStartedAt = action.ts;
           return;
         }
 
@@ -1294,8 +1319,10 @@ function reduceGame(state: State, action: Action): State {
           player.score = newScore;
 
           // Give board control to the player with the highest score after all
-          // wagers add up.
-          draft.boardControl = getHighestScoringPlayerId(draft) ?? null;
+          // wagers add up. A question for everyone leaves it with the chooser.
+          if (!clue?.forAll) {
+            draft.boardControl = getHighestScoringPlayerId(draft) ?? null;
+          }
           draft.numAnswered += 1;
 
           const clueAnswer = draft.isAnswered[draft.round][i][j];
@@ -1864,6 +1891,21 @@ function reduceGame(state: State, action: Action): State {
       const control = parseBuzzerControl(action);
       if (!control) return state;
       const { userId, round, i, j } = control;
+      // A cat in the bag's clip is over: the receiver's answer time starts.
+      if (
+        action.type === ActionType.OpenBuzzers &&
+        state.type === GameState.RevealAnswerToBuzzer &&
+        state.answerClockPending &&
+        state.round === round &&
+        state.activeClue?.[0] === i &&
+        state.activeClue[1] === j &&
+        canControlBuzzers(state, action, userId)
+      ) {
+        return produce(state, (draft) => {
+          draft.answerClockPending = false;
+          draft.answerStartedAt = action.ts;
+        });
+      }
       if (
         state.type !== GameState.ReadClue ||
         state.round !== round ||
@@ -1892,6 +1934,30 @@ function reduceGame(state: State, action: Action): State {
         }
         resumeClock(draft, action.ts);
         resolveBuzzes(draft, i, j, last, action.ts);
+      });
+    }
+    case ActionType.JumpRound: {
+      const jump = parseJumpRound(action);
+      if (!jump) return state;
+      const { userId, round } = jump;
+      if (
+        state.type !== GameState.PreviewRound ||
+        round === state.round ||
+        !state.game.boards[round] ||
+        !canControlBuzzers(state, action, userId)
+      ) {
+        return state;
+      }
+      return produce(state, (draft) => {
+        draft.round = round;
+        draft.numCluesInBoard = getNumCluesInBoard(draft.game, round);
+        // A round played before (jumping back) keeps its played questions.
+        draft.numAnswered = draft.isAnswered[round]
+          .flat()
+          .filter((c) => c.isAnswered).length;
+        draft.numExpectedWagers = 0;
+        draft.buzzes = new Map();
+        draft.activeClue = null;
       });
     }
     case ActionType.ReplayMedia: {

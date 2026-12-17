@@ -54,3 +54,24 @@ describe("Buzzes (feature 29)", () => {
     expect(order?.className).not.toContain("overflow-x-scroll");
   });
 });
+
+describe("Buzzes: the winner first (feature 30)", () => {
+  it("puts the buzz winner first even when a tie made someone else faster", () => {
+    const state = playUntil("buzzFirst");
+    const engine = engineFor(state);
+    // Bob was 50 ms faster but lost the tie (within the 200 ms window).
+    const buzzes = new Map([
+      ["u2", 50],
+      ["u1", 100],
+    ]);
+    act(() =>
+      root.render(
+        <GameEngineContext.Provider value={{ ...engine, winningBuzzer: "u1" }}>
+          <Buzzes buzzes={buzzes} />
+        </GameEngineContext.Provider>,
+      ),
+    );
+    const icons = container.querySelectorAll('[data-testid="buzz-order"] > *');
+    expect(icons[0]?.textContent).toContain("A");
+  });
+});

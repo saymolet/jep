@@ -186,6 +186,12 @@ const BuzzerControlPayload = z.object({
   admin: z.literal(true).optional(),
   host: z.literal(true).optional(),
 });
+const JumpRoundPayload = z.object({
+  userId: z.string().min(1),
+  round: z.number().int().min(0),
+  admin: z.literal(true).optional(),
+  host: z.literal(true).optional(),
+});
 const TransferPlayerPayload = z.object({
   oldUserId: z.string(),
   newUserId: z.string(),
@@ -500,4 +506,14 @@ export function parseBuzzerControl(
   if (!parsed.success) return null;
   const { userId, round, i, j } = parsed.data;
   return { userId, round, i, j };
+}
+
+/** parseJumpRound reads a jump_round payload (null when malformed). */
+export function parseJumpRound(
+  action: Action,
+): { userId: string; round: number } | null {
+  const parsed = JumpRoundPayload.safeParse(action.payload);
+  if (!parsed.success) return null;
+  const { userId, round } = parsed.data;
+  return { userId, round };
 }
