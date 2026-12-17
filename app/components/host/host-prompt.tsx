@@ -12,7 +12,7 @@ import {
 } from "~/components/prompt/answer-timer";
 import { Buzzes } from "~/components/prompt/buzz";
 import { ConnectedChoiceList } from "~/components/prompt/choices";
-import { ClueImage, PlayableMedia } from "~/components/prompt/clue-media";
+import { MediaGrid, PlayableMedia } from "~/components/prompt/clue-media";
 import { ConnectedNextClueForm } from "~/components/prompt/next-clue-form";
 import { SecretClueBanner } from "~/components/prompt/pass-clue";
 import {
@@ -74,12 +74,17 @@ export function HostAnswer({ clue }: { clue: Clue }) {
           {clue.answer}
         </p>
       ) : null}
-      {media
-        .filter((b) => b.type === "image")
-        .map((block, i) => (
-          <ClueImage key={`${i}-${block.src}`} block={block} size="answer" />
-        ))}
-      <PlayableMedia blocks={media} autoPlay={false} size="answer" />
+      {/* Pictures side by side (feature 30). */}
+      <MediaGrid
+        blocks={media.filter((b) => b.type === "image")}
+        size="answer"
+      />
+      <PlayableMedia
+        blocks={media}
+        autoPlay={false}
+        size="answer"
+        poolKey="answer"
+      />
     </section>
   );
 }
@@ -510,7 +515,8 @@ function HostPromptContent({ roomId, userId }: RoomProps) {
         </div>
       </div>
       <ClueText
-        key={type}
+        // The same players across phases: the clip isn't cut off (feature
+        // 30).
         clue={clue.clue}
         answer=""
         canBuzz={false}

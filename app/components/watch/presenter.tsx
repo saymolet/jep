@@ -8,6 +8,7 @@ import GameClock from "~/components/game-clock";
 import { HostBadge } from "~/components/host/host-badge";
 import { PausedOverlay } from "~/components/pause";
 import { PlayerIcon, PlayerScore } from "~/components/player";
+import { MediaPoolProvider } from "~/components/prompt/media-pool";
 import { PROMPT_STATES } from "~/components/prompt/prompt";
 import SoundControl from "~/components/sound";
 import { Soundboard } from "~/components/soundboard";
@@ -395,7 +396,11 @@ export function Presenter({ game, joinUrl }: { game: Game; joinUrl: string }) {
         className="flex min-h-0 grow flex-col justify-between overflow-hidden rounded-xl bg-blue-bright"
         data-testid="presenter-prompt"
       >
-        <ViewerPromptContent variant="tv" status={status} />
+        {/* Keeps the question's audio/video playing through the answer
+            (feature 30). */}
+        <MediaPoolProvider>
+          <ViewerPromptContent variant="tv" status={status} />
+        </MediaPoolProvider>
       </div>
     );
   } else {

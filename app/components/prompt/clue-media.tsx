@@ -7,6 +7,8 @@ import type { MediaBlock } from "~/utils/media";
 import { parseYouTubeUrl, youTubeEmbedUrl } from "~/utils/media";
 import { useSoundSettings } from "~/utils/user-settings";
 
+import { useMediaElement } from "./media-pool";
+
 /** MediaSize is how much of the screen a picture or video gets:
  * - "screen": the player's prompt. 40dvh keeps the clue text and the
  *   buzzer/answer controls below on screen on desktops; phones (with the
@@ -103,46 +105,138 @@ function mediaDataAttrs(block: MediaBlock) {
   };
 }
 
-/** useInitialPlay tries to start playback once, when the element mounts.
- * Browsers (especially on phones) may refuse playback without a user
- * gesture; onBlocked is then called so we can show a tap-to-play control.
- * Playback is never restarted on re-render, and is stopped on unmount (when
- * the clue closes or the prompt moves on). */
-function useInitialPlay(
-  ref: React.RefObject<HTMLMediaElement | null>,
-  autoPlay: boolean,
-  onBlocked: () => void,
-) {
+/** tryPlay starts playback; onBlocked is called when the browser refuses
+ * (phones often do without a user gesture). */
+function tryPlay(el: HTMLMediaElement, onBlocked: () => void) {
+  try {
+    const result = el.play();
+    if (result) result.catch(() => onBlocked());
+  } catch {
+    onBlocked();
+  }
+}
+
+/** usePlayerElement puts the clip's <audio>/<video> element in `slot` (see
+ * media-pool.tsx: inside a prompt the same element is kept across the
+ * question's phases). It tries to start playback once, when the element is
+ * new — never again on re-render, nor when the next phase picks the element
+ * up (feature 30). Browsers (especially on phones) may refuse playback
+ * without a user gesture; onBlocked is then called so we can show a
+ * tap-to-play control. Outside a prompt, playback stops on unmount. */
+function usePlayerElement({
+  kind,
+  block,
+  poolKey,
+  autoPlay,
+  slot,
+  setup,
+  onBlocked,
+}: {
+  kind: "audio" | "video";
+  block: MediaBlock;
+  poolKey: string | undefined;
+  autoPlay: boolean;
+  slot: React.RefObject<HTMLElement | null>;
+  setup: (el: HTMLMediaElement) => void;
+  onBlocked: () => void;
+}) {
   const { mute } = useSoundSettings();
   // Capture the decision at mount so later setting/prop changes never
   // re-trigger playback.
   const shouldPlay = React.useRef(autoPlay && !mute);
-  const onBlockedRef = React.useRef(onBlocked);
-  onBlockedRef.current = onBlocked;
+  const ref = React.useRef<HTMLMediaElement | null>(null);
+  const el = useMediaElement({
+    kind,
+    src: block.src,
+    poolKey: poolKey ?? `${kind}-${block.src}`,
+    slot,
+    onAttach: (el, fresh) => {
+      ref.current = el;
+      setup(el);
+      if (fresh && shouldPlay.current) tryPlay(el, onBlocked);
+    },
+  });
+  return { el, ref };
+}
+
+/** MediaState is what a player shows about its element. */
+interface MediaState {
+  playing: boolean;
+  current: number;
+  duration: number;
+  error: boolean;
+}
+
+/** useMediaState follows the element's playback, and calls onEnded once the
+ * clip is over: when it ends, or — on a device that doesn't play it (muted,
+ * autoplay blocked, the sound is on the TV) — after the clip's length. */
+function useMediaState(
+  el: HTMLMediaElement | null,
+  onEnded: (() => void) | undefined,
+): MediaState {
+  const [state, setState] = React.useState<MediaState>({
+    playing: false,
+    current: 0,
+    duration: 0,
+    error: false,
+  });
+  const onEndedRef = React.useRef(onEnded);
+  onEndedRef.current = onEnded;
 
   React.useEffect(() => {
-    const el = ref.current;
     if (!el) return;
-    if (shouldPlay.current) {
-      try {
-        const result = el.play();
-        if (result) result.catch(() => onBlockedRef.current());
-      } catch {
-        onBlockedRef.current();
-      }
-    }
-    return () => {
-      try {
-        el.pause();
-      } catch {
-        // Some environments (and detached elements) don't implement pause.
-      }
+    const sync = () =>
+      setState({
+        playing: !el.paused && !el.ended,
+        current: el.currentTime || 0,
+        duration: Number.isFinite(el.duration) ? el.duration : 0,
+        error: el.error !== null && el.error !== undefined,
+      });
+    let over = false;
+    const ended = () => {
+      if (over) return;
+      over = true;
+      onEndedRef.current?.();
     };
-  }, [ref]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      if (timer || over) return;
+      const duration = el.duration;
+      if (!Number.isFinite(duration) || duration <= 0) return;
+      const leftMs = Math.max(0, (duration - (el.currentTime || 0)) * 1000);
+      timer = setTimeout(() => {
+        // A clip that plays here reports its own end.
+        if (el.paused) ended();
+      }, leftMs);
+    };
+    const onMeta = () => {
+      sync();
+      arm();
+    };
+    const onEnd = () => {
+      sync();
+      ended();
+    };
+    const events = ["play", "pause", "timeupdate", "durationchange", "error"];
+    for (const e of events) el.addEventListener(e, sync);
+    el.addEventListener("loadedmetadata", onMeta);
+    el.addEventListener("ended", onEnd);
+    sync();
+    if (el.ended) ended();
+    else if (el.readyState >= 1) arm();
+    return () => {
+      for (const e of events) el.removeEventListener(e, sync);
+      el.removeEventListener("loadedmetadata", onMeta);
+      el.removeEventListener("ended", onEnd);
+      if (timer) clearTimeout(timer);
+    };
+  }, [el]);
+
+  return state;
 }
 
 /** useReplay restarts the clip from the start each time `replayNonce` goes
- * up after the element mounted (the host's replay, feature 23). The value
+ * up after the player mounted (the host's replay, feature 23). The value
  * at mount never replays, so a prompt that remounts doesn't restart media. */
 function useReplay(
   ref: React.RefObject<HTMLMediaElement | null>,
@@ -171,19 +265,22 @@ function useReplay(
 }
 
 /** useMediaVolume applies the user's volume setting to a media element. */
-function useMediaVolume(ref: React.RefObject<HTMLMediaElement | null>) {
+function useMediaVolume(el: HTMLMediaElement | null) {
   const { volume } = useSoundSettings();
   React.useEffect(() => {
-    if (ref.current) ref.current.volume = volume;
-  }, [ref, volume]);
+    if (el) el.volume = volume;
+  }, [el, volume]);
 }
 
 export function ClueImage({
   block,
   size = "screen",
+  cell = false,
 }: {
   block: MediaBlock;
   size?: MediaSize;
+  /** In a MediaGrid cell: the picture fills its cell (object-contain). */
+  cell?: boolean;
 }) {
   const { t } = useTranslation();
   const [error, setError] = React.useState(false);
@@ -201,7 +298,12 @@ export function ClueImage({
   return (
     <span
       {...mediaDataAttrs(block)}
-      className={clsx("flex justify-center", mediaBoxClass(size))}
+      className={clsx(
+        "flex justify-center",
+        cell
+          ? "h-full min-h-0 w-full min-w-0 items-center"
+          : mediaBoxClass(size),
+      )}
     >
       {error ? (
         <MediaError block={block} />
@@ -210,11 +312,93 @@ export function ClueImage({
           ref={ref}
           src={block.src}
           alt={block.alt ?? t("play.media.clueImage")}
-          className={mediaClass(size)}
+          className={cell ? "h-full w-full object-contain" : mediaClass(size)}
           onError={() => setError(true)}
         />
       )}
     </span>
+  );
+}
+
+/** imageGridColumns is the number of columns of the picture grid (feature
+ * 30): pictures go side by side, not in a column. Phones get at most two
+ * per row. */
+export function imageGridColumns(count: number): {
+  wide: number;
+  phone: number;
+} {
+  if (count <= 1) return { wide: 1, phone: 1 };
+  if (count === 2) return { wide: 2, phone: 2 };
+  if (count === 3) return { wide: 3, phone: 2 };
+  if (count === 4) return { wide: 2, phone: 2 };
+  if (count <= 6) return { wide: 3, phone: 2 };
+  return { wide: 4, phone: 2 };
+}
+
+// Whole class names, so Tailwind finds them.
+const GRID_COLS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-2",
+  3: "grid-cols-3",
+  4: "grid-cols-4",
+};
+const PHONE_GRID_COLS: Record<number, string> = {
+  1: "buzzbar:grid-cols-1",
+  2: "buzzbar:grid-cols-2",
+};
+
+/** mediaGridClass sizes the picture grid: in the fill sizes it takes the
+ * room left (its rows share the height), elsewhere the size's fixed height.
+ * Phones (not the TV, whatever its pointer) get two per row. */
+export function mediaGridClass(size: MediaSize, count: number) {
+  const { wide, phone } = imageGridColumns(count);
+  return clsx(
+    "grid w-full auto-rows-fr gap-2",
+    GRID_COLS[wide],
+    !isTvSize(size) && PHONE_GRID_COLS[phone],
+    size === "fill"
+      ? "min-h-0 flex-1"
+      : size === "fillScreen"
+        ? count <= 2
+          ? "min-h-0 flex-1 buzzbar:h-[32dvh] buzzbar:flex-none"
+          : // Phones: rows of a readable height; the prompt scrolls.
+            "min-h-0 flex-1 buzzbar:h-auto buzzbar:flex-none buzzbar:auto-rows-[20dvh]"
+        : clsx("shrink-0", MEDIA_HEIGHT[size]),
+  );
+}
+
+/** MediaGrid lays out pictures by their number (feature 30): one as big as
+ * possible, two side by side, three in a row (two on top and one below on
+ * phones), four and more in an even grid. Each picture keeps its aspect
+ * ratio inside its cell (object-contain). */
+export function MediaGrid({
+  blocks,
+  size = "screen",
+}: {
+  blocks: MediaBlock[];
+  size?: MediaSize;
+}) {
+  if (blocks.length === 0) return null;
+  const count = blocks.length;
+  return (
+    <div
+      className={mediaGridClass(size, count)}
+      data-testid="media-grid"
+      data-count={count}
+    >
+      {blocks.map((block, i) => (
+        <div
+          key={`${i}-${block.src}`}
+          className={clsx(
+            "flex min-h-0 min-w-0 items-center justify-center",
+            // Three on a phone: two on top, one centered below.
+            count === 3 && i === 2 && !isTvSize(size) && "buzzbar:col-span-2",
+          )}
+        >
+          <ClueImage block={block} size={size} cell />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -228,21 +412,38 @@ export function AudioPlayer({
   block,
   autoPlay,
   replayNonce = 0,
+  poolKey,
+  onEnded,
 }: {
   block: MediaBlock;
   autoPlay: boolean;
   /** Goes up when the host replays the clip (feature 23). */
   replayNonce?: number;
+  /** Identifies the clip in the prompt's media pool (feature 30). */
+  poolKey?: string;
+  /** Called once the clip is over (see useMediaState). */
+  onEnded?: () => void;
 }) {
   const { t } = useTranslation();
-  const ref = React.useRef<HTMLAudioElement>(null);
-  const [playing, setPlaying] = React.useState(false);
+  const slot = React.useRef<HTMLSpanElement>(null);
   const [blocked, setBlocked] = React.useState(false);
-  const [error, setError] = React.useState(false);
-  const [time, setTime] = React.useState({ current: 0, duration: 0 });
+  const label = block.alt ?? t("play.media.clueAudio");
+  const { el, ref } = usePlayerElement({
+    kind: "audio",
+    block,
+    poolKey,
+    autoPlay,
+    slot,
+    // No native controls: the big button below is easier to hit on phones.
+    setup: (el) => {
+      el.preload = "auto";
+      el.setAttribute("aria-label", label);
+    },
+    onBlocked: () => setBlocked(true),
+  });
+  const { playing, current, duration, error } = useMediaState(el, onEnded);
 
-  useMediaVolume(ref);
-  useInitialPlay(ref, autoPlay, () => setBlocked(true));
+  useMediaVolume(el);
   useReplay(ref, replayNonce, () => setBlocked(true));
 
   function toggle() {
@@ -256,40 +457,18 @@ export function AudioPlayer({
     }
   }
 
-  const label = playing
+  const buttonLabel = playing
     ? t("play.media.pauseAudio")
     : t("play.media.playAudio");
-  const progress =
-    time.duration > 0 ? Math.min(100, (100 * time.current) / time.duration) : 0;
+  const progress = duration > 0 ? Math.min(100, (100 * current) / duration) : 0;
 
   return (
     <div
       {...mediaDataAttrs(block)}
       className="flex w-full max-w-md flex-col items-center gap-2"
     >
-      {/* No native controls: the big button below is easier to hit on phones. */}
-      <audio
-        ref={ref}
-        src={block.src}
-        preload="auto"
-        aria-label={block.alt ?? t("play.media.clueAudio")}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
-        onError={() => setError(true)}
-        onTimeUpdate={(e) =>
-          setTime({
-            current: e.currentTarget.currentTime,
-            duration: e.currentTarget.duration,
-          })
-        }
-        onLoadedMetadata={(e) =>
-          setTime({
-            current: e.currentTarget.currentTime,
-            duration: e.currentTarget.duration,
-          })
-        }
-      />
+      {/* The <audio> element goes here (it may come from the media pool). */}
+      <span ref={slot} className="hidden" />
       {error ? (
         <MediaError block={block} />
       ) : (
@@ -302,8 +481,8 @@ export function AudioPlayer({
             onKeyDown={(e) => {
               if (e.key === "Enter") e.preventDefault();
             }}
-            aria-label={label}
-            title={label}
+            aria-label={buttonLabel}
+            title={buttonLabel}
             className="flex h-20 w-20 items-center justify-center rounded-full bg-white text-blue-bright shadow-lg transition-transform hover:scale-105 focus-visible:ring-4 focus-visible:ring-yellow-300 focus-visible:outline-none active:scale-95"
           >
             {playing ? (
@@ -312,14 +491,14 @@ export function AudioPlayer({
               <Play className="ml-1 h-10 w-10" />
             )}
           </button>
-          {blocked ? (
+          {blocked && !playing ? (
             <p className="text-sm font-bold text-white">
               {t("play.media.tapToPlayAudio")}
             </p>
           ) : null}
           <div className="flex w-full items-center gap-2 text-xs text-slate-200">
             <span className="w-10 text-right tabular-nums">
-              {formatTime(time.current)}
+              {formatTime(current)}
             </span>
             <div className="h-1.5 grow overflow-hidden rounded-full bg-white/30">
               <div
@@ -327,9 +506,7 @@ export function AudioPlayer({
                 style={{ width: `${progress}%` }}
               />
             </div>
-            <span className="w-10 tabular-nums">
-              {formatTime(time.duration)}
-            </span>
+            <span className="w-10 tabular-nums">{formatTime(duration)}</span>
           </div>
         </>
       )}
@@ -342,20 +519,49 @@ export function VideoPlayer({
   autoPlay,
   replayNonce = 0,
   size = "screen",
+  poolKey,
+  onEnded,
 }: {
   block: MediaBlock;
   autoPlay: boolean;
   /** Goes up when the host replays the clip (feature 23). */
   replayNonce?: number;
   size?: MediaSize;
+  /** Identifies the clip in the prompt's media pool (feature 30). */
+  poolKey?: string;
+  /** Called once the clip is over (see useMediaState). */
+  onEnded?: () => void;
 }) {
   const { t } = useTranslation();
-  const ref = React.useRef<HTMLVideoElement>(null);
-  const [error, setError] = React.useState(false);
+  const slot = React.useRef<HTMLDivElement>(null);
   const [blocked, setBlocked] = React.useState(false);
+  const label = block.alt ?? t("play.media.clueVideo");
+  const className = clsx(mediaClass(size), "bg-black");
+  const { el, ref } = usePlayerElement({
+    kind: "video",
+    block,
+    poolKey,
+    autoPlay,
+    slot,
+    setup: (el) => {
+      el.setAttribute("controls", "");
+      el.setAttribute("playsinline", "");
+      el.preload = "metadata";
+      el.className = className;
+      el.setAttribute("aria-label", label);
+    },
+    onBlocked: () => setBlocked(true),
+  });
+  const { playing, error } = useMediaState(el, onEnded);
 
-  useMediaVolume(ref);
-  useInitialPlay(ref, autoPlay, () => setBlocked(true));
+  // React doesn't render the element (it may come from the media pool).
+  React.useLayoutEffect(() => {
+    if (!el) return;
+    el.className = className;
+    el.setAttribute("aria-label", label);
+  }, [el, className, label]);
+
+  useMediaVolume(el);
   useReplay(ref, replayNonce, () => setBlocked(true));
 
   return (
@@ -366,22 +572,16 @@ export function VideoPlayer({
         mediaBoxClass(size),
       )}
     >
-      {error ? (
-        <MediaError block={block} />
-      ) : (
-        <video
-          ref={ref}
-          src={block.src}
-          controls
-          playsInline
-          preload="metadata"
-          aria-label={block.alt ?? t("play.media.clueVideo")}
-          onPlay={() => setBlocked(false)}
-          onError={() => setError(true)}
-          className={clsx(mediaClass(size), "bg-black")}
-        />
-      )}
-      {blocked && !error ? (
+      {/* The <video> element goes here (it may come from the media pool). */}
+      <div
+        ref={slot}
+        className={clsx(
+          "flex min-h-0 w-full flex-1 justify-center",
+          error && "hidden",
+        )}
+      />
+      {error ? <MediaError block={block} /> : null}
+      {blocked && !playing && !error ? (
         <p className="text-sm font-bold text-white">
           {t("play.media.tapPlayToStart")}
         </p>
@@ -434,6 +634,8 @@ export function PlayableMedia({
   autoPlay,
   replayNonce = 0,
   size = "screen",
+  poolKey = "clue",
+  onEnded,
 }: {
   blocks: MediaBlock[];
   autoPlay: boolean;
@@ -442,13 +644,20 @@ export function PlayableMedia({
   replayNonce?: number;
   /** How big videos are (audio players don't change). */
   size?: MediaSize;
+  /** Names this list in the prompt's media pool (feature 30): the same clip
+   * in the same list keeps playing when the prompt changes phase. */
+  poolKey?: string;
+  /** Called with the clip's index in `blocks` once it is over. */
+  onEnded?: (index: number) => void;
 }) {
   // The replay count when this list mounted: a YouTube player is remounted
   // (its iframe can't be told to restart) only for later replays.
   const [mountNonce] = React.useState(replayNonce);
-  const playable = blocks.filter((b) => b.type !== "image");
+  const playable = blocks
+    .map((block, index) => ({ block, index }))
+    .filter(({ block }) => block.type !== "image");
   if (playable.length === 0) return null;
-  const hasVideo = playable.some((b) => b.type === "video");
+  const hasVideo = playable.some(({ block }) => block.type === "video");
   return (
     <div
       className={clsx(
@@ -459,13 +668,19 @@ export function PlayableMedia({
         isTvSize(size) ? "max-w-none" : "max-w-screen-lg",
       )}
     >
-      {playable.map((block, i) => {
+      {playable.map(({ block, index }, i) => {
         const key = `${i}-${block.type}-${block.src}`;
         // Only the first clip starts by itself; overlapping sound is useless.
         const props = { block, autoPlay: autoPlay && i === 0, size };
         const replay = i === 0 ? replayNonce : 0;
+        const clipProps = {
+          ...props,
+          replayNonce: replay,
+          poolKey: `${poolKey}-${key}`,
+          onEnded: onEnded ? () => onEnded(index) : undefined,
+        };
         if (block.type === "audio") {
-          return <AudioPlayer key={key} {...props} replayNonce={replay} />;
+          return <AudioPlayer key={key} {...clipProps} />;
         }
         if (parseYouTubeUrl(block.src)) {
           const replayed = replay > mountNonce;
@@ -477,7 +692,7 @@ export function PlayableMedia({
             />
           );
         }
-        return <VideoPlayer key={key} {...props} replayNonce={replay} />;
+        return <VideoPlayer key={key} {...clipProps} />;
       })}
     </div>
   );
