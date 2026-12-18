@@ -16,7 +16,7 @@ import { applyRoomEventsToState } from "~/engine/room-event";
 import { GameState, stateFromGame } from "~/engine/state";
 import { summarizePlayers } from "~/models/active-rooms";
 import type { Game } from "~/models/convert.server";
-import { getGame, type GameVisibility } from "~/models/game.server";
+import { deleteGame, getGame, type GameVisibility } from "~/models/game.server";
 import { cleanupInactiveRooms } from "~/models/room-cleanup";
 import { getRoomEvents } from "~/models/room-event.server";
 import { GAME_MEDIA_BUCKET } from "~/models/siq/media-store.server";
@@ -293,6 +293,20 @@ export async function deleteGameWithMedia(
     removed: plan.remove.length,
     kept: plan.keep.length,
   };
+}
+
+/** deleteOwnGameWithMedia deletes a game as its owner (the visitor's
+ * Supabase session, so RLS decides) and then its media files that no other
+ * game uses — so a deleted pack frees its share of the 1 GB storage. */
+export async function deleteOwnGameWithMedia(
+  gameId: string,
+  accessToken: string | undefined,
+) {
+  // Planned before the delete: the game's clues are gone afterwards.
+  const plan = planGameMediaDeletion(gameId, await getAllClueMediaRows());
+  const game = await deleteGame(gameId, accessToken);
+  await removeMediaFiles(plan.remove);
+  return game;
 }
 
 /* Rooms */

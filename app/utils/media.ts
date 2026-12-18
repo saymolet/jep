@@ -1,3 +1,5 @@
+import { ENV } from "varlock/env";
+
 /** Media attached to a clue: pictures, sound and video shown together with the
  * clue text (`media`) or when the answer is revealed (`answerMedia`).
  *
@@ -223,4 +225,19 @@ export function getRoomReadMs(
   if (readTimeSec !== null) return readTimeSec * 1000;
   if (clue.readTimeSec !== undefined) return clue.readTimeSec * 1000;
   return getClueReadMs(clue);
+}
+
+/** GAME_MEDIA_PUBLIC_PATH is where Supabase serves the game-media bucket. */
+const GAME_MEDIA_PUBLIC_PATH = "/storage/v1/object/public/game-media/";
+
+/** playbackSrc is the address devices load a media file from: files of the
+ * game-media bucket go through this site's cache (MEDIA_PROXY_PATH) when it
+ * is set, so Supabase serves each file once instead of once per device
+ * (Supabase's free plan has 5 GB of egress a month). Other URLs (YouTube,
+ * external files) are unchanged. */
+export function playbackSrc(src: string): string {
+  const proxy = ENV.MEDIA_PROXY_PATH?.replace(/\/+$/, "");
+  if (!proxy) return src;
+  const prefix = ENV.SUPABASE_URL.replace(/\/+$/, "") + GAME_MEDIA_PUBLIC_PATH;
+  return src.startsWith(prefix) ? `${proxy}/${src.slice(prefix.length)}` : src;
 }

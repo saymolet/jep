@@ -17,7 +17,12 @@ import { useTranslation } from "~/i18n";
 import type { Clue } from "~/models/convert.server";
 import { hasChoices } from "~/utils/choices";
 import type { MediaBlock } from "~/utils/media";
-import { getClueMedia, getRoomReadMs, hasPlayableMedia } from "~/utils/media";
+import {
+  getClueMedia,
+  getRoomReadMs,
+  hasPlayableMedia,
+  playbackSrc,
+} from "~/utils/media";
 import useFitText from "~/utils/use-fit-text";
 import useKeyPress from "~/utils/use-key-press";
 import useSoloAction from "~/utils/use-solo-action";
@@ -350,7 +355,11 @@ export function ClueText({
           // Pictures that wait for the clip to end: loaded, not shown.
           <span hidden data-testid="clue-media-waiting">
             {hidden.map((block, i) => (
-              <img key={`${i}-${block.src}`} src={block.src} alt="" />
+              <img
+                key={`${i}-${block.src}`}
+                src={playbackSrc(block.src)}
+                alt=""
+              />
             ))}
           </span>
         ) : null}
