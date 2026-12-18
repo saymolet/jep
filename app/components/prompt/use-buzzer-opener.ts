@@ -6,7 +6,12 @@ import { CANT_BUZZ_FLAG, GameState, useEngineContext } from "~/engine";
 import { getBuzzWindowMs } from "~/engine/room-timers";
 import { AFTER_FIRST_BUZZ_MS } from "~/models/buzzers";
 import type { MediaBlock } from "~/utils/media";
-import { getClueMedia, getRoomReadMs, parseYouTubeUrl } from "~/utils/media";
+import {
+  getClueMedia,
+  getRoomReadMs,
+  parseYouTubeUrl,
+  playbackSrc,
+} from "~/utils/media";
 import useSoloAction from "~/utils/use-solo-action";
 
 /* The buzzer "opener" (feature 27): one device per room decides when the
@@ -50,7 +55,7 @@ export function useMediaDurationMs(block: MediaBlock | undefined) {
     el.onloadedmetadata = () =>
       done(Number.isFinite(el.duration) ? el.duration * 1000 : null);
     el.onerror = () => done(null);
-    el.src = src;
+    el.src = playbackSrc(src);
     return () => {
       el.onloadedmetadata = null;
       el.onerror = null;

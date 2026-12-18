@@ -11,11 +11,8 @@ import { metaT } from "~/i18n/meta";
 import { getRequestLocale } from "~/i18n/resolve";
 import type { ActiveRoom } from "~/models/active-rooms";
 import { getValidAuthSession } from "~/models/auth";
-import {
-  deleteGame,
-  getGame,
-  updateGameVisibility,
-} from "~/models/game.server";
+import { deleteOwnGameWithMedia } from "~/models/admin.server";
+import { getGame, updateGameVisibility } from "~/models/game.server";
 import type { GameVisibility } from "~/models/game.server";
 import { getActiveRooms } from "~/models/room.server";
 import { flashFormState } from "~/session.server";
@@ -52,7 +49,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   const t = createT(getRequestLocale(request));
 
   if (request.method === "DELETE") {
-    const game = await deleteGame(gameId, authSession?.accessToken);
+    // The pack's media goes too (it frees storage on the free plan).
+    const game = await deleteOwnGameWithMedia(gameId, authSession?.accessToken);
 
     const formState = {
       success: true,

@@ -4,7 +4,7 @@ import * as React from "react";
 import { Pause, Play, SadFile } from "~/components/icons";
 import { useTranslation } from "~/i18n";
 import type { MediaBlock } from "~/utils/media";
-import { parseYouTubeUrl, youTubeEmbedUrl } from "~/utils/media";
+import { parseYouTubeUrl, playbackSrc, youTubeEmbedUrl } from "~/utils/media";
 import { useSoundSettings } from "~/utils/user-settings";
 
 import { useMediaElement } from "./media-pool";
@@ -310,7 +310,7 @@ export function ClueImage({
       ) : (
         <img
           ref={ref}
-          src={block.src}
+          src={playbackSrc(block.src)}
           alt={block.alt ?? t("play.media.clueImage")}
           className={cell ? "h-full w-full object-contain" : mediaClass(size)}
           onError={() => setError(true)}

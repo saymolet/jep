@@ -1,5 +1,7 @@
 import * as React from "react";
 
+import { playbackSrc } from "~/utils/media";
+
 import { useEngineContext } from "~/engine";
 
 /* Keeping a question's audio/video playing across prompt phases (feature 30).
@@ -39,7 +41,7 @@ export class MediaElementPool {
   ): PooledElement {
     const id = `${scope}|${kind}|${key}`;
     const existing = this.entries.get(id);
-    if (existing && existing.el.getAttribute("src") === src) {
+    if (existing && existing.el.getAttribute("src") === playbackSrc(src)) {
       return {
         el: existing.el,
         fresh: false,
@@ -70,7 +72,8 @@ export class MediaElementPool {
 
 function createMediaElement(kind: "audio" | "video", src: string) {
   const el = document.createElement(kind);
-  el.setAttribute("src", src);
+  // Through this site's media cache when there is one.
+  el.setAttribute("src", playbackSrc(src));
   return el;
 }
 

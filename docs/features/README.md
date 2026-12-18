@@ -32,3 +32,4 @@ See the backlog in [../README.md](../README.md#feature-backlog).
 - [29 — TV and buzz-order polish](./29-tv-polish.md)
 - [30 — Game night 3 fixes](./30-game-night-3.md)
 - [30 — Media layout: answer zones, picture grids, clips that play on](./30-media-layout.md)
+- [31 — Media cache and 500 MB packs](./31-media-cache.md)
