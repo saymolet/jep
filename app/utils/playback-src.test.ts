@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-const env = vi.hoisted(() => ({
-  SUPABASE_URL: "https://ref.supabase.co",
-  MEDIA_PROXY_PATH: "/media" as string | undefined,
-}));
+const env = vi.hoisted(() => {
+  const value: { SUPABASE_URL: string; MEDIA_PROXY_PATH?: string } = {
+    SUPABASE_URL: "https://ref.supabase.co",
+    MEDIA_PROXY_PATH: "/media",
+  };
+  return value;
+});
 vi.mock("varlock/env", () => ({ ENV: env }));
 
 import { playbackSrc } from "./media";
